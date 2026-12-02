@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Craig's prototypes</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0b1020;
+      color: #f0f6ff;
+      min-height: 100dvh;
+      padding: 20px 16px 40px;
+    }
+    main { max-width: 560px; margin: 0 auto; }
+    h1 { font-size: 28px; margin: 0 0 8px; }
+    p.sub { opacity: .7; margin: 0 0 16px; font-size: 16px; }
+    .hint {
+      display: block;
+      background: #24315a;
+      border: 1px solid #3d4d7a;
+      color: #f0f6ff;
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin: 0 0 20px;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.35;
+      text-align: center;
+    }
+    .hint span { display: block; font-weight: 500; opacity: .8; font-size: 14px; margin-top: 4px; }
+    a.card {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 88px;
+      text-decoration: none;
+      color: inherit;
+      background: #151b2e;
+      border: 2px solid #2a3350;
+      border-radius: 18px;
+      padding: 18px 20px;
+      margin: 0 0 14px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    a.card:active { transform: scale(.98); background: #1c2440; }
+    .name { font-weight: 700; font-size: 22px; }
+    .note { opacity: .7; font-size: 15px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Prototypes</h1>
+    <p class="sub">Playable builds. Open on your phone.</p>
+    <div class="hint">Rotate your phone to landscape
+      <span>These play best sideways at a wide screen.</span>
+    </div>
+    <a class="card" href="/merge-keep/">
+      <div class="name">Merge Keep</div>
+      <div class="note">Merge pieces on the board. Landscape.</div>
+    </a>
+    <a class="card" href="/stack-smash/">
+      <div class="name">Stack Smash</div>
+      <div class="note">Tap to drop blocks. Landscape.</div>
+    </a>
+    <a class="card" href="/bolt-dash/">
+      <div class="name">Bolt Dash</div>
+      <div class="note">Tap to jump, swipe down to slam. Landscape.</div>
+    </a>
+    <a class="card" href="/tide-out/">
+      <div class="name">Tide Out</div>
+      <div class="note">Flick the bot to knock crates into the water. Landscape.</div>
+    </a>
+  </main>
+</body>
+</html>
