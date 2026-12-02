@@ -1,19 +1,851 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
-    />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <title>Merge Keep</title>
-    <script type="module" crossorigin>(function(){const n=document.createElement("link").relList;if(n&&n.supports&&n.supports("modulepreload"))return;for(const o of document.querySelectorAll('link[rel="modulepreload"]'))i(o);new MutationObserver(o=>{for(const a of o)if(a.type==="childList")for(const c of a.addedNodes)c.tagName==="LINK"&&c.rel==="modulepreload"&&i(c)}).observe(document,{childList:!0,subtree:!0});function t(o){const a={};return o.integrity&&(a.integrity=o.integrity),o.referrerPolicy&&(a.referrerPolicy=o.referrerPolicy),o.crossOrigin==="use-credentials"?a.credentials="include":o.crossOrigin==="anonymous"?a.credentials="omit":a.credentials="same-origin",a}function i(o){if(o.ep)return;o.ep=!0;const a=t(o);fetch(o.href,a)}})();var T=document.getElementById("game"),v=T.getContext("2d");if(!v)throw new Error("Canvas is not available");var l=v,E="merge-keep-save",s=5,w=6,m=10,P=1e4,D=2e3,b=[{type:"stone",tier:1,name:"Stone",color:"#6b7280",goldPerTick:0},{type:"brick",tier:2,name:"Brick",color:"#a16f4a",goldPerTick:1},{type:"wall",tier:3,name:"Wall",color:"#8b7355",goldPerTick:3},{type:"tower",tier:4,name:"Tower",color:"#5a4a3a",goldPerTick:8},{type:"keep",tier:5,name:"Keep",color:"#4a3a52",goldPerTick:20},{type:"castle",tier:6,name:"Castle",color:"#6b4e71",goldPerTick:50}],e={grid:Array(30).fill(null),gold:100,energy:m,highestTier:1,score:0,lastEnergyRefill:Date.now(),lastGoldTick:Date.now(),dragging:null,dragX:0,dragY:0,mergeFlash:0,spawnFlash:0,particles:[],shake:0};function S(r){return b[Math.min(r-1,b.length-1)]}function h(){const r={grid:e.grid,gold:e.gold,energy:e.energy,highestTier:e.highestTier,score:e.score,lastEnergyRefill:e.lastEnergyRefill,lastGoldTick:e.lastGoldTick};localStorage.setItem(E,JSON.stringify(r))}function O(){try{const r=localStorage.getItem(E);if(!r)return;const n=JSON.parse(r);e.grid=n.grid,e.gold=n.gold,e.energy=n.energy,e.highestTier=n.highestTier,e.score=n.score,e.lastEnergyRefill=n.lastEnergyRefill,e.lastGoldTick=n.lastGoldTick}catch{}}function X(){e.grid=Array(30).fill(null),e.gold=100,e.energy=m,e.highestTier=1,e.score=0,e.lastEnergyRefill=Date.now(),e.lastGoldTick=Date.now(),e.dragging=null,e.mergeFlash=0,e.spawnFlash=0,e.particles=[],e.shake=0,h(),d(500,.2)}function A(){const r=Math.max(1,Math.min(window.devicePixelRatio||1,3)),n=window.innerWidth,t=window.innerHeight;T.width=Math.round(n*r),T.height=Math.round(t*r),l.setTransform(r,0,0,r,0,0)}function u(){const r=window.innerWidth,n=window.innerHeight,t=200,i=r-t-40,o=(n-100)/w,a=i/s,c=Math.max(40,Math.min(o,a)),f=c*s,y=c*w;return{x:t+(i-f)/2+20,y:(n-y)/2+30,cellSize:c}}function G(r,n){const{x:t,y:i,cellSize:o}=u();return{col:Math.floor((r-t)/o),row:Math.floor((n-i)/o)}}function C(r,n){const{x:t,y:i,cellSize:o}=u();return{x:t+r*o,y:i+n*o}}function F(r,n){return r<0||r>=s||n<0||n>=w?-1:n*s+r}function W(){const r=[];for(let n=0;n<e.grid.length;n++)e.grid[n]||r.push(n);return r.length===0?-1:r[Math.floor(Math.random()*r.length)]}function N(){if(e.energy<=0){d(300,.1);return}const r=W();if(r===-1){d(300,.1);return}e.energy--;const n=r%s,t=Math.floor(r/s);e.grid[r]={tier:1,x:n,y:t},e.spawnFlash=1,e.score+=1,d(400,.15),x(n,t,"#6b7280",5),h()}function B(){if(e.gold<50){d(300,.1);return}const n=W();if(n===-1){d(300,.1);return}e.gold-=50;const t=n%s,i=Math.floor(n/s);e.grid[n]={tier:1,x:t,y:i},e.spawnFlash=1,e.score+=1,d(400,.15),x(t,i,"#6b7280",5),h()}function H(r,n){const t=e.grid[n];if(!t||r.tier!==t.tier)return!1;const i=r.tier+1;return e.grid[n]={tier:i,x:t.x,y:t.y},e.highestTier=Math.max(e.highestTier,i),e.mergeFlash=1,e.shake=.3,e.score+=i*10,d(600+i*50,.2),x(t.x,t.y,S(i).color,12),h(),!0}function x(r,n,t,i){const{x:o,y:a,cellSize:c}=u(),f=o+r*c+c/2,y=a+n*c+c/2;for(let p=0;p<i;p++){const g=Math.random()*Math.PI*2,R=50+Math.random()*100;e.particles.push({x:f,y,vx:Math.cos(g)*R,vy:Math.sin(g)*R,life:1,color:t})}}function d(r,n){try{const t=new(window.AudioContext||window.webkitAudioContext),i=t.createOscillator(),o=t.createGain();i.connect(o),o.connect(t.destination),i.frequency.value=r,i.type="square",o.gain.setValueAtTime(.15,t.currentTime),o.gain.exponentialRampToValueAtTime(.01,t.currentTime+n),i.start(),i.stop(t.currentTime+n)}catch{}}function $(r){r.preventDefault();const n=r.clientX,t=r.clientY,i=window.innerHeight;if(n<200){const g=i/2;if(t>=g&&t<g+50){N();return}if(t>=g+60&&t<g+110){B();return}if(t>=g+120&&t<g+170){X();return}return}const{col:o,row:a}=G(n,t),c=F(o,a);if(c<0)return;const f=e.grid[c];if(!f)return;const{x:y,y:p}=C(f.x,f.y);e.dragging={item:{...f},startIdx:c,offsetX:n-y,offsetY:t-p},e.dragX=n,e.dragY=t,e.grid[c]=null}function _(r){e.dragging&&(r.preventDefault(),e.dragX=r.clientX,e.dragY=r.clientY)}function L(r){if(!e.dragging)return;r.preventDefault();const{col:n,row:t}=G(r.clientX,r.clientY),i=F(n,t);if(i>=0){const o=e.grid[i];if(o&&o.tier===e.dragging.item.tier&&H(e.dragging.item,i)){e.dragging=null;return}if(!o){e.grid[i]={tier:e.dragging.item.tier,x:n,y:t},e.dragging=null,h();return}}e.grid[e.dragging.startIdx]=e.dragging.item,e.dragging=null}function q(r){const n=Date.now();if(n-e.lastEnergyRefill>=P&&(e.lastEnergyRefill=n,e.energy<m&&(e.energy=Math.min(m,e.energy+1),h())),n-e.lastGoldTick>=D){e.lastGoldTick=n;let t=0;for(const i of e.grid)i&&i.tier>=2&&(t+=S(i.tier).goldPerTick);t>0&&(e.gold+=t,h())}e.mergeFlash=Math.max(0,e.mergeFlash-r*3),e.spawnFlash=Math.max(0,e.spawnFlash-r*3),e.shake=Math.max(0,e.shake-r*4);for(let t=e.particles.length-1;t>=0;t--){const i=e.particles[t];i.x+=i.vx*r,i.y+=i.vy*r,i.vy+=300*r,i.life-=r*1.5,i.life<=0&&e.particles.splice(t,1)}}function K(){const r=window.innerWidth,n=window.innerHeight,{x:t,y:i,cellSize:o}=u();let a=0,c=0;e.shake>0&&(a=(Math.random()-.5)*e.shake*20,c=(Math.random()-.5)*e.shake*20),l.save(),l.translate(a,c);const f=l.createLinearGradient(0,0,0,n);f.addColorStop(0,"#4a6fa5"),f.addColorStop(.4,"#5a7fb5"),f.addColorStop(1,"#6a8fc5"),l.fillStyle=f,l.fillRect(0,0,r,n),e.mergeFlash>0&&(l.fillStyle=`rgba(255, 230, 140, ${.2*e.mergeFlash})`,l.fillRect(0,0,r,n)),U(),V(),J(),j(),Q(),l.restore()}function U(){const r=window.innerWidth,n=[1,2,3,4,5,6].filter(a=>a<=e.highestTier);if(n.length===0)return;const t=r-200-40,i=Math.min(60,t/(n.length+1)),o=220+(t-(n.length-1)*i)/2;for(let a=0;a<n.length;a++){const c=n[a],f=S(c);Y(o+a*i,30,20+c*4,f.color,c)}}function Y(r,n,t,i,o){l.fillStyle=i,o===1?l.fillRect(r-t/2,n,t,t):o===2?(l.fillRect(r-t/2,n,t,t*1.2),l.fillStyle="#8b6a4a",l.fillRect(r-t/2+2,n+2,t-4,t*1.2-4)):o===3?(l.fillRect(r-t/2,n,t,t*1.5),l.fillStyle="#6a5a45",l.fillRect(r-t/2+3,n+3,t/3-2,t*.4),l.fillRect(r+3,n+3,t/3-2,t*.4)):o===4?(l.fillRect(r-t/2,n,t*.6,t*1.8),l.fillStyle="#4a3a2a",l.beginPath(),l.moveTo(r,n-t*.3),l.lineTo(r-t*.4,n),l.lineTo(r+t*.4,n),l.closePath(),l.fill()):o===5?(l.fillRect(r-t/2,n,t*.7,t*2),l.fillRect(r-t*.6,n+t*.5,t*.3,t*.8),l.fillRect(r+t*.3,n+t*.5,t*.3,t*.8),l.fillStyle="#3a2a42",l.fillRect(r-t*.25,n+t*.4,t*.5,t*.6)):(l.fillRect(r-t/2,n,t,t*2.2),l.fillRect(r-t*.7,n+t*.6,t*.4,t),l.fillRect(r+t*.3,n+t*.6,t*.4,t),l.fillStyle="#5a3e61",l.fillRect(r-t*.2,n+t*.5,t*.4,t*.7),l.beginPath(),l.moveTo(r,n-t*.4),l.lineTo(r-t*.6,n),l.lineTo(r+t*.6,n),l.closePath(),l.fill())}function V(){const r=window.innerHeight,n=200;l.fillStyle="rgba(0,0,0,0.4)",l.fillRect(0,0,n,r),l.fillStyle="#fff",l.font="700 20px system-ui",l.textAlign="center",l.textBaseline="top",l.fillText("MERGE KEEP",n/2,20);let t=60;l.font="700 18px system-ui",l.textAlign="left",l.fillText("Gold:",20,t),l.fillStyle="#ffd700",l.fillText(`${e.gold}`,80,t),t+=30,l.fillStyle="#fff",l.fillText("Score:",20,t),l.fillStyle="#3ed2c4",l.fillText(`${e.score}`,80,t),t+=30,l.fillStyle="#fff",l.fillText("Energy:",20,t),l.fillStyle=e.energy>0?"#3ed2c4":"#ff6b6b",l.fillText(`${e.energy}/${m}`,100,t),t+=25,l.font="600 12px system-ui",l.fillStyle="#ddd";const i=Math.ceil((P-(Date.now()-e.lastEnergyRefill))/1e3);l.fillText(`+1 in ${Math.max(0,i)}s`,20,t),t=r/2,l.fillStyle=e.energy>0?"rgba(62, 210, 196, 0.3)":"rgba(100, 100, 100, 0.3)",l.fillRect(10,t,180,50),l.strokeStyle=e.energy>0?"#3ed2c4":"#666",l.lineWidth=2,l.strokeRect(10,t,180,50),l.fillStyle=e.energy>0?"#fff":"#888",l.font="600 14px system-ui",l.textAlign="center",l.fillText("SPAWN",n/2,t+15),l.font="600 12px system-ui",l.fillText("(1 energy)",n/2,t+33),t+=60,l.fillStyle=e.gold>=50?"rgba(255, 215, 0, 0.3)":"rgba(100, 100, 100, 0.3)",l.fillRect(10,t,180,50),l.strokeStyle=e.gold>=50?"#ffd700":"#666",l.lineWidth=2,l.strokeRect(10,t,180,50),l.fillStyle=e.gold>=50?"#fff":"#888",l.font="600 14px system-ui",l.fillText("BUY SPAWN",n/2,t+15),l.font="600 12px system-ui",l.fillText("(50 gold)",n/2,t+33),t+=60,l.fillStyle="rgba(255, 107, 107, 0.3)",l.fillRect(10,t,180,50),l.strokeStyle="#ff6b6b",l.lineWidth=2,l.strokeRect(10,t,180,50),l.fillStyle="#fff",l.font="600 14px system-ui",l.fillText("NEW GAME",n/2,t+20)}function J(){const{x:r,y:n,cellSize:t}=u();l.strokeStyle="rgba(255,255,255,0.3)",l.lineWidth=2;for(let i=0;i<w;i++)for(let o=0;o<s;o++){const a=r+o*t,c=n+i*t;l.strokeRect(a,c,t,t)}}function j(){const{x:r,y:n,cellSize:t}=u();for(let i=0;i<e.grid.length;i++){const o=e.grid[i];if(!o)continue;const a=i%s,c=Math.floor(i/s);M(r+a*t,n+c*t,t,o.tier)}if(e.dragging){const i=e.dragX-e.dragging.offsetX,o=e.dragY-e.dragging.offsetY;l.globalAlpha=.8,M(i,o,t,e.dragging.item.tier),l.globalAlpha=1}}function M(r,n,t,i){const o=S(i),a=t*.1,c=t-a*2;l.fillStyle=o.color,Y(r+t/2,n+a,c*.4,o.color,i),l.fillStyle="rgba(0,0,0,0.5)",l.font=`600 ${t*.2}px system-ui`,l.textAlign="center",l.textBaseline="bottom",l.fillText(o.name,r+t/2,n+t-a)}function Q(){for(const r of e.particles)l.globalAlpha=r.life,l.fillStyle=r.color,l.fillRect(r.x-2,r.y-2,4,4);l.globalAlpha=1}var k=performance.now();function I(r){const n=Math.min(.05,(r-k)/1e3);k=r,q(n),K(),requestAnimationFrame(I)}A();O();window.addEventListener("resize",A);window.addEventListener("pointerdown",$);window.addEventListener("pointermove",_);window.addEventListener("pointerup",L);window.addEventListener("pointercancel",L);requestAnimationFrame(I);window.state=e;</script>
-    <style rel="stylesheet" crossorigin>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;margin:0;padding:0}html,body{touch-action:none;background:#2a3f5f;width:100%;height:100%;overflow:hidden}canvas{width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
-/*$vite$:1*/</style>
-  </head>
-  <body>
-    <canvas id="game"></canvas>
-  </body>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>Merge Keep</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+      -webkit-user-select: none; user-select: none; margin: 0; padding: 0; }
+  html, body { touch-action: none; background: #2a3f5f; width: 100%; height: 100%; overflow: hidden; }
+  canvas { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+(function () {
+'use strict';
+
+// ---------------------------------------------------------------- constants
+var COLS = 5, ROWS = 6, HUD_W = 200;
+var SAVE_KEY = 'merge-keep-levels-v1';
+var BUY_COST = 50, HAMMER_COST = 100, START_GOLD = 100, TICK_SECONDS = 2;
+var GOLD = '#ffd24a';
+
+var TIERS = [
+  { tier: 1, name: 'Stone',   color: '#6b7280', goldPerTick: 0 },
+  { tier: 2, name: 'Brick',   color: '#a16f4a', goldPerTick: 1 },
+  { tier: 3, name: 'Wall',    color: '#8b7355', goldPerTick: 3 },
+  { tier: 4, name: 'Tower',   color: '#5a4a3a', goldPerTick: 8 },
+  { tier: 5, name: 'Keep',    color: '#4a3a52', goldPerTick: 20 },
+  { tier: 6, name: 'Castle',  color: '#6b4e71', goldPerTick: 50 },
+  { tier: 7, name: 'Citadel', color: '#4b3d7a', goldPerTick: 120 }
+];
+var MAX_TIER = TIERS.length;
+
+// kind 'make': create `count` pieces of `tier` by merging. kind 'earn': earn `amount` gold from towers etc.
+// budget = spawn energy for the level (no timed refill). showBudget adds "in N spawns" to the banner.
+var LEVELS = [
+  { kind: 'make', tier: 2, count: 1, budget: 5,  text: 'Make a Brick' },
+  { kind: 'make', tier: 3, count: 1, budget: 8,  text: 'Make a Wall' },
+  { kind: 'make', tier: 4, count: 1, budget: 12, text: 'Build a Tower' },
+  { kind: 'make', tier: 5, count: 1, budget: 30, text: 'Build a Keep', showBudget: true },
+  { kind: 'make', tier: 3, count: 3, budget: 16, text: 'Make 3 Walls' },
+  { kind: 'make', tier: 4, count: 2, budget: 22, text: 'Build 2 Towers', showBudget: true },
+  { kind: 'earn', amount: 300,       budget: 22, text: 'Earn 300 gold' },
+  { kind: 'make', tier: 6, count: 1, budget: 40, text: 'Build a Castle', showBudget: true },
+  { kind: 'make', tier: 5, count: 2, budget: 34, text: 'Build 2 Keeps' },
+  { kind: 'earn', amount: 800,       budget: 36, text: 'Earn 800 gold' },
+  { kind: 'make', tier: 6, count: 2, budget: 60, text: 'Build 2 Castles', showBudget: true },
+  { kind: 'make', tier: 7, count: 1, budget: 66, text: 'Build the Citadel' }
+];
+
+var canvas = document.getElementById('game');
+var ctx = canvas.getContext('2d');
+
+// ---------------------------------------------------------------- state
+var state = {
+  grid: new Array(COLS * ROWS).fill(null),
+  level: 0,            // index into LEVELS
+  gold: START_GOLD,
+  energy: LEVELS[0].budget,   // spawns left
+  budget: LEVELS[0].budget,
+  score: 0,
+  highestTier: 1,
+  made: {},            // tier -> pieces created by merging this level
+  earned: 0,           // gold earned from towers this level
+  spent: 0,            // gold spent this level
+  goldTimer: 0,
+  hammer: false,       // true while the hammer is armed
+  overlay: null,       // null | 'win' | 'lose' | 'levels'
+  prevOverlay: null,
+  stars: 0,            // stars for the level just won
+  progress: { stars: new Array(LEVELS.length).fill(0), current: 0 },
+  dragging: null, dragX: 0, dragY: 0,
+  mergeFlash: 0, spawnFlash: 0, shake: 0,
+  particles: [],
+  overlayT: 0
+};
+window.state = state;
+
+// ---------------------------------------------------------------- persistence
+function loadProgress() {
+  try {
+    var raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return;
+    var p = JSON.parse(raw);
+    if (p && Array.isArray(p.stars)) {
+      for (var i = 0; i < LEVELS.length; i++) state.progress.stars[i] = Math.max(0, Math.min(3, p.stars[i] | 0));
+      state.progress.current = Math.max(0, Math.min(LEVELS.length - 1, p.current | 0));
+    }
+  } catch (e) { /* ignore corrupt save */ }
+}
+function saveProgress() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state.progress)); } catch (e) { /* storage full or blocked */ }
+}
+function isUnlocked(i) { return i === 0 || state.progress.stars[i - 1] > 0; }
+function unlockedList() { return LEVELS.map(function (_, i) { return isUnlocked(i); }); }
+
+// ---------------------------------------------------------------- audio (square blips, one shared context)
+var actx = null;
+function ensureAudio() {
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') { var pr = actx.resume(); if (pr && pr.catch) pr.catch(function () { /* no audio device: stay silent */ }); }
+  } catch (e) { actx = null; }
+}
+function blip(freq, dur, vol, delay) {
+  if (!actx) return;
+  try {
+    var t0 = actx.currentTime + (delay || 0);
+    var o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square';
+    o.frequency.value = freq;
+    o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(vol || 0.15, t0);
+    g.gain.exponentialRampToValueAtTime(0.01, t0 + dur);
+    o.start(t0); o.stop(t0 + dur);
+  } catch (e) { /* audio is optional */ }
+}
+
+// ---------------------------------------------------------------- helpers
+function tierInfo(t) { return TIERS[Math.min(t, MAX_TIER) - 1]; }
+function idx(col, row) { return (col < 0 || col >= COLS || row < 0 || row >= ROWS) ? -1 : row * COLS + col; }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function level() { return LEVELS[state.level]; }
+function emptyCells() {
+  var r = [];
+  for (var i = 0; i < state.grid.length; i++) if (!state.grid[i]) r.push(i);
+  return r;
+}
+function tierCounts() {
+  var c = {};
+  for (var i = 0; i < state.grid.length; i++) {
+    var t = state.grid[i];
+    if (t) c[t.tier] = (c[t.tier] || 0) + 1;
+  }
+  return c;
+}
+function canMerge() {
+  var c = tierCounts();
+  for (var t = 1; t < MAX_TIER; t++) if ((c[t] || 0) >= 2) return true;
+  return false;
+}
+function incomePerTick() {
+  var s = 0;
+  for (var i = 0; i < state.grid.length; i++) { var t = state.grid[i]; if (t) s += tierInfo(t.tier).goldPerTick; }
+  return s;
+}
+function goalProgress() {
+  var L = level();
+  if (L.kind === 'earn') return { have: Math.min(state.earned, L.amount), need: L.amount };
+  return { have: Math.min(state.made[L.tier] || 0, L.count), need: L.count };
+}
+function goalDone() { var g = goalProgress(); return g.have >= g.need; }
+function bannerText() {
+  var L = level();
+  return L.text + (L.showBudget ? ' in ' + L.budget + ' spawns' : '');
+}
+function starsFor(left, budget) {
+  if (left >= Math.ceil(budget * 0.35)) return 3;
+  if (left >= Math.ceil(budget * 0.15)) return 2;
+  return 1;
+}
+
+// ---------------------------------------------------------------- level flow
+function startLevel(i) {
+  var L = LEVELS[i];
+  state.level = i;
+  state.grid = new Array(COLS * ROWS).fill(null);
+  state.gold = START_GOLD;
+  state.energy = L.budget;
+  state.budget = L.budget;
+  state.score = 0;
+  state.highestTier = 1;
+  state.made = {};
+  state.earned = 0;
+  state.spent = 0;
+  state.goldTimer = 0;
+  state.hammer = false;
+  state.overlay = null;
+  state.prevOverlay = null;
+  state.stars = 0;
+  state.dragging = null;
+  state.mergeFlash = 0; state.spawnFlash = 0; state.shake = 0;
+  state.particles = [];
+  state.progress.current = i;
+  saveProgress();
+}
+
+function winLevel() {
+  if (state.overlay) return;
+  state.stars = starsFor(state.energy, state.budget);
+  var i = state.level;
+  state.progress.stars[i] = Math.max(state.progress.stars[i], state.stars);
+  if (i + 1 < LEVELS.length) state.progress.current = i + 1;
+  saveProgress();
+  state.overlay = 'win';
+  state.overlayT = 0;
+  state.hammer = false;
+  state.mergeFlash = 1;
+  blip(660, 0.14, 0.15, 0); blip(880, 0.14, 0.15, 0.14); blip(1100, 0.3, 0.15, 0.28);
+}
+
+function loseLevel() {
+  if (state.overlay) return;
+  state.overlay = 'lose';
+  state.overlayT = 0;
+  state.hammer = false;
+  blip(300, 0.2, 0.15, 0); blip(220, 0.2, 0.15, 0.18); blip(150, 0.4, 0.15, 0.36);
+}
+
+// No spawns left (or board jammed), gold too low to buy one, and nothing left to merge.
+// Towers that will pay for a spawn within ~16s keep the level alive.
+function isStuck() {
+  if (state.overlay || state.dragging) return false;
+  if (canMerge()) return false;
+  var full = emptyCells().length === 0;
+  var inc = incomePerTick();
+  var soon = function (need) { return state.gold >= need || state.gold + inc * 8 >= need; };
+  if (!full && state.energy > 0) return false;      // can still spawn
+  if (!full && soon(BUY_COST)) return false;        // can buy a spawn
+  if (full && soon(HAMMER_COST)) return false;      // can hammer a tile free
+  return true;
+}
+
+function checkEnd() {
+  if (state.overlay) return;
+  if (goalDone()) winLevel();
+  else if (isStuck()) loseLevel();
+}
+
+// ---------------------------------------------------------------- actions
+function addParticles(col, row, color, n) {
+  var L = layout();
+  var cx = L.board.x + col * L.board.cs + L.board.cs / 2;
+  var cy = L.board.y + row * L.board.cs + L.board.cs / 2;
+  for (var i = 0; i < n; i++) {
+    var a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 100;
+    state.particles.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color: color });
+  }
+}
+
+function placeStone() {
+  var free = emptyCells();
+  if (!free.length) return false;
+  var i = free[Math.floor(Math.random() * free.length)];
+  var col = i % COLS, row = Math.floor(i / COLS);
+  state.grid[i] = { tier: 1, x: col, y: row };
+  state.spawnFlash = 1;
+  state.score += 1;
+  blip(400, 0.15);
+  addParticles(col, row, TIERS[0].color, 5);
+  return true;
+}
+
+function spawn() {
+  if (state.overlay || state.dragging) return false;
+  if (state.energy <= 0 || !emptyCells().length) { blip(300, 0.1); return false; }
+  state.energy--;
+  placeStone();
+  checkEnd();
+  return true;
+}
+
+function buySpawn() {
+  if (state.overlay || state.dragging) return false;
+  if (state.gold < BUY_COST || !emptyCells().length) { blip(300, 0.1); return false; }
+  state.gold -= BUY_COST;
+  state.spent += BUY_COST;
+  placeStone();
+  checkEnd();
+  return true;
+}
+
+function toggleHammer() {
+  if (state.overlay || state.dragging) return false;
+  if (state.hammer) { state.hammer = false; return true; }
+  if (state.gold < HAMMER_COST) { blip(300, 0.1); return false; }
+  state.hammer = true;
+  blip(500, 0.08);
+  return true;
+}
+
+function hammerTile(i) {
+  var t = state.grid[i];
+  if (!t || state.gold < HAMMER_COST) return false;
+  state.gold -= HAMMER_COST;
+  state.spent += HAMMER_COST;
+  state.grid[i] = null;
+  state.hammer = false;
+  state.shake = 0.3;
+  blip(160, 0.18, 0.2);
+  addParticles(t.x, t.y, tierInfo(t.tier).color, 14);
+  checkEnd();
+  return true;
+}
+
+function mergeInto(item, dstIdx) {
+  var dst = state.grid[dstIdx];
+  if (!dst || dst.tier !== item.tier || item.tier >= MAX_TIER) return false;
+  var nt = item.tier + 1;
+  state.grid[dstIdx] = { tier: nt, x: dst.x, y: dst.y };
+  state.highestTier = Math.max(state.highestTier, nt);
+  state.made[nt] = (state.made[nt] || 0) + 1;
+  state.mergeFlash = 1;
+  state.shake = 0.3;
+  state.score += nt * 10;
+  blip(600 + nt * 50, 0.2);
+  addParticles(dst.x, dst.y, tierInfo(nt).color, 12);
+  return true;
+}
+
+function resetNow() { startLevel(state.level); }
+
+// ---------------------------------------------------------------- layout
+var W = 0, H = 0, DPR = 1;
+var cachedLayout = null;
+
+function resize() {
+  DPR = clamp(window.devicePixelRatio || 1, 1, 3);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  cachedLayout = null;
+}
+
+function layout() {
+  if (cachedLayout && cachedLayout.W === W && cachedLayout.H === H) return cachedLayout;
+  var pad = 10, gap = 6;
+  // HUD stat block is drawn top-down; buttons are stacked bottom-up from the HUD's bottom edge.
+  var hud = { x: 0, y: 0, w: HUD_W, h: H, statsBottom: 160 };
+  var avail = H - pad - (hud.statsBottom + 8);
+  var bh = clamp(Math.floor((avail - gap * 2) / 3), 36, 46);
+  var y3 = H - pad - bh, y2 = y3 - gap - bh, y1 = y2 - gap - bh;
+  var half = (HUD_W - pad * 2 - gap) / 2;
+  var buttons = {
+    spawn:  { x: pad, y: y1, w: HUD_W - pad * 2, h: bh },
+    buy:    { x: pad, y: y2, w: half, h: bh },
+    hammer: { x: pad + half + gap, y: y2, w: half, h: bh },
+    levels: { x: pad, y: y3, w: half, h: bh },
+    retry:  { x: pad + half + gap, y: y3, w: half, h: bh }
+  };
+  // board region to the right of the HUD
+  var rx = HUD_W, rw = W - HUD_W;
+  var bannerH = 30, bgap = 6, vpad = 8;
+  var cs = Math.floor(Math.min((H - vpad * 2 - bannerH - bgap) / ROWS, (rw - 24) / COLS));
+  var gw = cs * COLS, gh = cs * ROWS;
+  var total = bannerH + bgap + gh;
+  var top = Math.round((H - total) / 2);
+  var gx = Math.round(rx + (rw - gw) / 2);
+  var bw = Math.min(rw - 16, Math.max(gw, 340));
+  var banner = { x: Math.round(rx + (rw - bw) / 2), y: top, w: bw, h: bannerH };
+  var board = { x: gx, y: top + bannerH + bgap, cs: cs, w: gw, h: gh };
+  cachedLayout = { W: W, H: H, hud: hud, buttons: buttons, board: board, banner: banner };
+  return cachedLayout;
+}
+
+function cellAt(px, py) {
+  var b = layout().board;
+  var col = Math.floor((px - b.x) / b.cs), row = Math.floor((py - b.y) / b.cs);
+  return { col: col, row: row, i: idx(col, row) };
+}
+
+function inRect(px, py, r) { return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h; }
+
+function panelRect(w, h) {
+  var pw = Math.min(w, W - 24), ph = Math.min(h, H - 20);
+  return { x: Math.round((W - pw) / 2), y: Math.round((H - ph) / 2), w: pw, h: ph };
+}
+
+// end-of-level panel: title, stars, info line, buttons along the bottom
+function endLayout() {
+  var p = panelRect(380, 250);
+  var bh = 44, gap = 8, pad = 16;
+  var showNext = state.overlay === 'win' && state.level + 1 < LEVELS.length;
+  var names = state.overlay === 'win' ? (showNext ? ['retry', 'levels', 'next'] : ['retry', 'levels']) : ['retry', 'levels'];
+  var bw = (p.w - pad * 2 - gap * (names.length - 1)) / names.length;
+  var by = p.y + p.h - pad - bh;
+  var buttons = {};
+  names.forEach(function (n, k) { buttons[n] = { x: p.x + pad + k * (bw + gap), y: by, w: bw, h: bh }; });
+  return { panel: p, buttons: buttons, bh: bh };
+}
+
+// level select: 6 x 2 tiles plus a close button
+function selectLayout() {
+  var p = panelRect(640, 300);
+  var pad = 14, headH = 34, closeH = 40, gap = 8;
+  var cols = 6, rows = 2;
+  var tw = Math.floor((p.w - pad * 2 - gap * (cols - 1)) / cols);
+  var th = Math.floor(Math.min(84, (p.h - pad * 2 - headH - closeH - gap * 2 - gap) / rows));
+  var gridW = tw * cols + gap * (cols - 1);
+  var gx = p.x + Math.round((p.w - gridW) / 2), gy = p.y + pad + headH;
+  var tiles = [];
+  for (var i = 0; i < LEVELS.length; i++) {
+    tiles.push({ x: gx + (i % cols) * (tw + gap), y: gy + Math.floor(i / cols) * (th + gap), w: tw, h: th });
+  }
+  var cw = 140;
+  var close = { x: p.x + Math.round((p.w - cw) / 2), y: p.y + p.h - pad - closeH, w: cw, h: closeH };
+  return { panel: p, tiles: tiles, close: close };
+}
+
+// ---------------------------------------------------------------- input
+var dragPointer = null;
+
+function onDown(e) {
+  e.preventDefault();
+  ensureAudio();
+  var px = e.clientX, py = e.clientY;
+  if (state.dragging) return;
+
+  if (state.overlay === 'levels') {
+    var S = selectLayout();
+    if (inRect(px, py, S.close)) { state.overlay = state.prevOverlay; state.prevOverlay = null; return; }
+    for (var k = 0; k < S.tiles.length; k++) {
+      if (inRect(px, py, S.tiles[k]) && isUnlocked(k)) { startLevel(k); return; }
+      if (inRect(px, py, S.tiles[k])) blip(300, 0.1);
+    }
+    return;
+  }
+  if (state.overlay === 'win' || state.overlay === 'lose') {
+    var E = endLayout();
+    if (E.buttons.retry && inRect(px, py, E.buttons.retry)) { resetNow(); return; }
+    if (E.buttons.next && inRect(px, py, E.buttons.next)) { startLevel(state.level + 1); return; }
+    if (E.buttons.levels && inRect(px, py, E.buttons.levels)) { state.prevOverlay = state.overlay; state.overlay = 'levels'; return; }
+    return;
+  }
+
+  var B = layout().buttons;
+  if (inRect(px, py, B.spawn)) { spawn(); return; }
+  if (inRect(px, py, B.buy)) { buySpawn(); return; }
+  if (inRect(px, py, B.hammer)) { toggleHammer(); return; }
+  if (inRect(px, py, B.levels)) { state.hammer = false; state.prevOverlay = null; state.overlay = 'levels'; return; }
+  if (inRect(px, py, B.retry)) { resetNow(); return; }
+  if (px < HUD_W) return;
+
+  var c = cellAt(px, py);
+  if (c.i < 0) return;
+  if (state.hammer) { hammerTile(c.i); return; }
+  var t = state.grid[c.i];
+  if (!t) return;
+  var b = layout().board;
+  state.dragging = {
+    item: { tier: t.tier, x: t.x, y: t.y }, startIdx: c.i,
+    offsetX: px - (b.x + t.x * b.cs), offsetY: py - (b.y + t.y * b.cs)
+  };
+  dragPointer = e.pointerId;
+  state.dragX = px; state.dragY = py;
+  state.grid[c.i] = null;
+}
+
+function onMove(e) {
+  if (!state.dragging || e.pointerId !== dragPointer) return;
+  e.preventDefault();
+  state.dragX = e.clientX; state.dragY = e.clientY;
+}
+
+function onUp(e) {
+  if (!state.dragging || e.pointerId !== dragPointer) return;
+  e.preventDefault();
+  var d = state.dragging;
+  var c = cellAt(e.clientX, e.clientY);
+  state.dragging = null;
+  dragPointer = null;
+  if (c.i >= 0) {
+    var target = state.grid[c.i];
+    if (target && mergeInto(d.item, c.i)) { checkEnd(); return; }
+    if (!target) { state.grid[c.i] = { tier: d.item.tier, x: c.col, y: c.row }; checkEnd(); return; }
+  }
+  state.grid[d.startIdx] = d.item;   // dropped somewhere invalid: send it home
+  checkEnd();
+}
+
+window.addEventListener('pointerdown', onDown);
+window.addEventListener('pointermove', onMove);
+window.addEventListener('pointerup', onUp);
+window.addEventListener('pointercancel', onUp);
+window.addEventListener('resize', resize);
+window.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+// ---------------------------------------------------------------- update
+function update(dt) {
+  if (!state.overlay && !state.dragging) {
+    state.goldTimer += dt;
+    while (state.goldTimer >= TICK_SECONDS) {
+      state.goldTimer -= TICK_SECONDS;
+      var inc = incomePerTick();
+      if (inc > 0) { state.gold += inc; state.earned += inc; }
+    }
+    checkEnd();
+  }
+  if (state.overlay) state.overlayT = Math.min(1, state.overlayT + dt * 3);
+  state.mergeFlash = Math.max(0, state.mergeFlash - dt * 3);
+  state.spawnFlash = Math.max(0, state.spawnFlash - dt * 3);
+  state.shake = Math.max(0, state.shake - dt * 4);
+  for (var i = state.particles.length - 1; i >= 0; i--) {
+    var p = state.particles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.life -= dt * 1.5;
+    if (p.life <= 0) state.particles.splice(i, 1);
+  }
+}
+
+// ---------------------------------------------------------------- drawing
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function starPath(cx, cy, R) {
+  ctx.beginPath();
+  for (var i = 0; i < 10; i++) {
+    var a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? R * 0.45 : R;
+    var x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function drawStars(cx, cy, R, n, total) {
+  var step = R * 2.4;
+  for (var i = 0; i < total; i++) {
+    var x = cx + (i - (total - 1) / 2) * step;
+    starPath(x, cy, R);
+    ctx.fillStyle = i < n ? GOLD : 'rgba(255,255,255,0.15)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = i < n ? '#a67c00' : 'rgba(255,255,255,0.3)';
+    ctx.stroke();
+  }
+}
+
+// Tier shapes (tiers 1-6 are the original silhouettes; 7 is the Citadel).
+function drawShape(cx, top, t, color, tier) {
+  ctx.fillStyle = color;
+  if (tier === 1) {
+    ctx.fillRect(cx - t / 2, top, t, t);
+  } else if (tier === 2) {
+    ctx.fillRect(cx - t / 2, top, t, t * 1.2);
+    ctx.fillStyle = '#8b6a4a';
+    ctx.fillRect(cx - t / 2 + 2, top + 2, t - 4, t * 1.2 - 4);
+  } else if (tier === 3) {
+    ctx.fillRect(cx - t / 2, top, t, t * 1.5);
+    ctx.fillStyle = '#6a5a45';
+    ctx.fillRect(cx - t / 2 + 3, top + 3, t / 3 - 2, t * 0.4);
+    ctx.fillRect(cx + 3, top + 3, t / 3 - 2, t * 0.4);
+  } else if (tier === 4) {
+    ctx.fillRect(cx - t / 2, top, t * 0.6, t * 1.8);
+    ctx.fillStyle = '#4a3a2a';
+    ctx.beginPath(); ctx.moveTo(cx, top - t * 0.3); ctx.lineTo(cx - t * 0.4, top); ctx.lineTo(cx + t * 0.4, top); ctx.closePath(); ctx.fill();
+  } else if (tier === 5) {
+    ctx.fillRect(cx - t / 2, top, t * 0.7, t * 2);
+    ctx.fillRect(cx - t * 0.6, top + t * 0.5, t * 0.3, t * 0.8);
+    ctx.fillRect(cx + t * 0.3, top + t * 0.5, t * 0.3, t * 0.8);
+    ctx.fillStyle = '#3a2a42';
+    ctx.fillRect(cx - t * 0.25, top + t * 0.4, t * 0.5, t * 0.6);
+  } else if (tier === 6) {
+    ctx.fillRect(cx - t / 2, top, t, t * 2.2);
+    ctx.fillRect(cx - t * 0.7, top + t * 0.6, t * 0.4, t);
+    ctx.fillRect(cx + t * 0.3, top + t * 0.6, t * 0.4, t);
+    ctx.fillStyle = '#5a3e61';
+    ctx.fillRect(cx - t * 0.2, top + t * 0.5, t * 0.4, t * 0.7);
+    ctx.beginPath(); ctx.moveTo(cx, top - t * 0.4); ctx.lineTo(cx - t * 0.6, top); ctx.lineTo(cx + t * 0.6, top); ctx.closePath(); ctx.fill();
+  } else {
+    // Citadel: tall central tower with a gold spire and flag, two flanking towers, gold roofs, gate and windows.
+    ctx.fillRect(cx - t * 0.55, top + t * 0.9, t * 1.1, t * 1.7);                 // curtain wall
+    ctx.fillRect(cx - t * 0.8, top + t * 0.7, t * 0.45, t * 1.9);                 // left tower
+    ctx.fillRect(cx + t * 0.35, top + t * 0.7, t * 0.45, t * 1.9);                // right tower
+    ctx.fillRect(cx - t * 0.32, top - t * 0.1, t * 0.64, t * 2.7);                // keep
+    ctx.fillStyle = GOLD;
+    ctx.beginPath(); ctx.moveTo(cx, top - t * 0.9); ctx.lineTo(cx - t * 0.42, top - t * 0.1); ctx.lineTo(cx + t * 0.42, top - t * 0.1); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - t * 0.575, top + t * 0.2); ctx.lineTo(cx - t * 0.9, top + t * 0.7); ctx.lineTo(cx - t * 0.25, top + t * 0.7); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx + t * 0.575, top + t * 0.2); ctx.lineTo(cx + t * 0.25, top + t * 0.7); ctx.lineTo(cx + t * 0.9, top + t * 0.7); ctx.closePath(); ctx.fill();
+    ctx.fillRect(cx - t * 0.04, top - t * 1.25, t * 0.08, t * 0.4);                // flag pole
+    ctx.fillRect(cx + t * 0.04, top - t * 1.25, t * 0.28, t * 0.16);               // flag
+    ctx.fillRect(cx - t * 0.55, top + t * 0.9, t * 1.1, t * 0.1);                  // gold band
+    ctx.fillRect(cx - t * 0.12, top + t * 0.25, t * 0.24, t * 0.3);                // window
+    ctx.fillRect(cx - t * 0.16, top + t * 1.9, t * 0.32, t * 0.7);                 // gate
+    ctx.fillStyle = '#2a1f4a';
+    ctx.fillRect(cx - t * 0.1, top + t * 1.98, t * 0.2, t * 0.62);
+  }
+}
+
+function drawTile(x, y, cs, tier) {
+  var info = tierInfo(tier), a = cs * 0.1, c = cs - a * 2;
+  if (tier === MAX_TIER) drawShape(x + cs / 2, y + cs * 0.3, c * 0.27, info.color, tier);
+  else drawShape(x + cs / 2, y + a, c * 0.4, info.color, tier);
+  ctx.font = '600 ' + Math.round(cs * 0.2) + 'px system-ui';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  if (tier === MAX_TIER) {   // dark pill so the gold name reads over the gate
+    var tw = ctx.measureText(info.name).width + 8;
+    ctx.fillStyle = 'rgba(20,14,40,0.75)';
+    rr(x + cs / 2 - tw / 2, y + cs - a - cs * 0.2 - 2, tw, cs * 0.2 + 4, 4); ctx.fill();
+  }
+  ctx.fillStyle = tier === MAX_TIER ? GOLD : 'rgba(0,0,0,0.5)';
+  ctx.fillText(info.name, x + cs / 2, y + cs - a);
+}
+
+function button(r, label, sub, color, enabled, active) {
+  ctx.fillStyle = active ? 'rgba(255,255,255,0.35)' : enabled ? color.replace('A', '0.3') : 'rgba(100,100,100,0.3)';
+  rr(r.x, r.y, r.w, r.h, 6); ctx.fill();
+  ctx.strokeStyle = enabled || active ? color.replace('A', '1') : '#666';
+  ctx.lineWidth = 2;
+  rr(r.x, r.y, r.w, r.h, 6); ctx.stroke();
+  ctx.fillStyle = enabled || active ? '#fff' : '#888';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (sub) {
+    ctx.font = '700 13px system-ui'; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 - 7);
+    ctx.font = '600 11px system-ui'; ctx.fillText(sub, r.x + r.w / 2, r.y + r.h / 2 + 9);
+  } else {
+    ctx.font = '700 13px system-ui'; ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2);
+  }
+}
+
+function drawHud() {
+  var L = layout(), h = L.hud, B = L.buttons, g = goalProgress();
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(0, 0, HUD_W, H);
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff';
+  ctx.font = '700 18px system-ui';
+  ctx.fillText('MERGE KEEP', HUD_W / 2, 10);
+
+  ctx.textAlign = 'left';
+  ctx.font = '700 17px system-ui';
+  ctx.fillStyle = GOLD;
+  ctx.fillText('LEVEL ' + (state.level + 1) + ' / ' + LEVELS.length, 12, 36);
+
+  // goal progress
+  var gl = level().kind === 'earn' ? 'Gold earned ' + g.have + '/' + g.need : tierInfo(level().tier).name + (g.need > 1 ? 's ' : ' ') + g.have + '/' + g.need;
+  ctx.font = '600 13px system-ui';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(gl, 12, 60);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  rr(12, 80, HUD_W - 24, 8, 4); ctx.fill();
+  if (g.have > 0) { ctx.fillStyle = '#3ed2c4'; rr(12, 80, Math.max(8, (HUD_W - 24) * g.have / g.need), 8, 4); ctx.fill(); }
+
+  // spawns / gold
+  ctx.font = '600 11px system-ui';
+  ctx.fillStyle = '#ddd';
+  ctx.fillText('SPAWNS LEFT', 12, 98);
+  ctx.fillText('GOLD', 108, 98);
+  ctx.font = '700 20px system-ui';
+  ctx.fillStyle = state.energy > 0 ? '#3ed2c4' : '#ff6b6b';
+  ctx.fillText(String(state.energy), 12, 112);
+  ctx.fillStyle = GOLD;
+  ctx.fillText(String(state.gold), 108, 112);
+  var inc = incomePerTick();
+  if (inc > 0) {
+    ctx.font = '700 10px system-ui';
+    ctx.fillStyle = '#ffe9a0';
+    ctx.fillText('+' + inc + '/' + TICK_SECONDS + 's', 144, 99);
+  }
+  ctx.font = '700 16px system-ui';
+  ctx.fillStyle = '#fff';
+  ctx.fillText('Score', 12, 138);
+  ctx.fillStyle = '#3ed2c4';
+  ctx.fillText(String(state.score), 66, 138);
+
+  button(B.spawn, 'SPAWN', '1 spawn', 'rgba(62,210,196,A)', state.energy > 0 && !state.overlay, false);
+  button(B.buy, 'BUY SPAWN', '50 gold', 'rgba(255,215,0,A)', state.gold >= BUY_COST, false);
+  button(B.hammer, state.hammer ? 'TAP A TILE' : 'HAMMER', state.hammer ? 'tap to cancel' : '100 gold', 'rgba(255,140,60,A)', state.gold >= HAMMER_COST || state.hammer, state.hammer);
+  button(B.levels, 'LEVELS', null, 'rgba(120,170,255,A)', true, false);
+  button(B.retry, 'RETRY', null, 'rgba(255,107,107,A)', true, false);
+}
+
+function drawBanner() {
+  var b = layout().banner;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  rr(b.x, b.y, b.w, b.h, 8); ctx.fill();
+  ctx.strokeStyle = state.hammer ? '#ff8c3c' : GOLD;
+  ctx.lineWidth = 2;
+  rr(b.x, b.y, b.w, b.h, 8); ctx.stroke();
+  var txt = state.hammer ? 'HAMMER: tap a tile to smash it' : 'GOAL: ' + bannerText();
+  var size = 15;
+  ctx.font = '700 ' + size + 'px system-ui';
+  while (ctx.measureText(txt).width > b.w - 20 && size > 9) { size--; ctx.font = '700 ' + size + 'px system-ui'; }
+  ctx.fillStyle = state.hammer ? '#ffb27a' : '#fff';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(txt, b.x + b.w / 2, b.y + b.h / 2 + 1);
+}
+
+function drawBoard() {
+  var b = layout().board;
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 2;
+  for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) ctx.strokeRect(b.x + c * b.cs, b.y + r * b.cs, b.cs, b.cs);
+  if (state.dragging) {
+    var cell = cellAt(state.dragX, state.dragY);
+    if (cell.i >= 0) {
+      var tgt = state.grid[cell.i];
+      if (tgt && tgt.tier === state.dragging.item.tier && tgt.tier < MAX_TIER) {
+        ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
+        ctx.strokeRect(b.x + cell.col * b.cs + 1, b.y + cell.row * b.cs + 1, b.cs - 2, b.cs - 2);
+      }
+    }
+  }
+  for (var i = 0; i < state.grid.length; i++) {
+    var t = state.grid[i];
+    if (t) drawTile(b.x + (i % COLS) * b.cs, b.y + Math.floor(i / COLS) * b.cs, b.cs, t.tier);
+  }
+  if (state.dragging) {
+    ctx.globalAlpha = 0.8;
+    drawTile(state.dragX - state.dragging.offsetX, state.dragY - state.dragging.offsetY, b.cs, state.dragging.item.tier);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawParticles() {
+  for (var i = 0; i < state.particles.length; i++) {
+    var p = state.particles[i];
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function dim() {
+  ctx.fillStyle = 'rgba(8,14,28,' + (0.7 * state.overlayT) + ')';
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawPanel(p) {
+  ctx.fillStyle = '#26364f';
+  rr(p.x, p.y, p.w, p.h, 12); ctx.fill();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
+  rr(p.x, p.y, p.w, p.h, 12); ctx.stroke();
+}
+
+function drawEnd() {
+  dim();
+  var E = endLayout(), p = E.panel, win = state.overlay === 'win';
+  ctx.globalAlpha = state.overlayT;
+  drawPanel(p);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  var last = state.level + 1 >= LEVELS.length;
+  ctx.fillStyle = win ? GOLD : '#ff6b6b';
+  ctx.font = '700 26px system-ui';
+  ctx.fillText(win ? (last ? 'CITADEL BUILT!' : 'LEVEL CLEARED!') : 'OUT OF MOVES', p.x + p.w / 2, p.y + 34);
+  ctx.fillStyle = '#fff';
+  ctx.font = '600 14px system-ui';
+  ctx.fillText('Level ' + (state.level + 1) + ': ' + bannerText(), p.x + p.w / 2, p.y + 64);
+  var btnTop = E.buttons.retry.y;
+  if (win) {
+    var cy = (p.y + 80 + btnTop - 30) / 2;
+    drawStars(p.x + p.w / 2, cy - 4, Math.min(26, (btnTop - p.y - 110) / 2), state.stars, 3);
+    ctx.fillStyle = '#ddd'; ctx.font = '600 13px system-ui';
+    ctx.fillText(state.energy + ' of ' + state.budget + ' spawns left  \u2022  Score ' + state.score, p.x + p.w / 2, btnTop - 20);
+  } else {
+    ctx.fillStyle = '#ddd'; ctx.font = '600 14px system-ui';
+    ctx.fillText('No spawns left, under 50 gold and nothing to merge.', p.x + p.w / 2, (p.y + 80 + btnTop) / 2 - 8);
+    ctx.fillText('Try again with fewer wasted pieces.', p.x + p.w / 2, (p.y + 80 + btnTop) / 2 + 14);
+  }
+  button(E.buttons.retry, 'RETRY', null, 'rgba(255,107,107,A)', true, false);
+  button(E.buttons.levels, 'LEVELS', null, 'rgba(120,170,255,A)', true, false);
+  if (E.buttons.next) button(E.buttons.next, 'NEXT', null, 'rgba(62,210,196,A)', true, false);
+  ctx.globalAlpha = 1;
+}
+
+function drawLock(cx, cy, s) {
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillRect(cx - s * 0.5, cy - s * 0.1, s, s * 0.7);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy - s * 0.1, s * 0.3, Math.PI, 0); ctx.stroke();
+}
+
+function drawLevels() {
+  state.overlayT = 1;
+  dim();
+  var S = selectLayout(), p = S.panel;
+  drawPanel(p);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff'; ctx.font = '700 20px system-ui';
+  ctx.fillText('SELECT LEVEL', p.x + p.w / 2, p.y + 14 + 17);
+  for (var i = 0; i < S.tiles.length; i++) {
+    var t = S.tiles[i], open = isUnlocked(i);
+    ctx.fillStyle = open ? 'rgba(62,210,196,0.22)' : 'rgba(0,0,0,0.3)';
+    rr(t.x, t.y, t.w, t.h, 8); ctx.fill();
+    ctx.strokeStyle = i === state.level ? GOLD : open ? '#3ed2c4' : '#555';
+    ctx.lineWidth = i === state.level ? 3 : 2;
+    rr(t.x, t.y, t.w, t.h, 8); ctx.stroke();
+    ctx.fillStyle = open ? '#fff' : '#777';
+    ctx.font = '700 ' + Math.round(Math.min(22, t.h * 0.3)) + 'px system-ui';
+    ctx.fillText(String(i + 1), t.x + t.w / 2, t.y + t.h * 0.3);
+    if (open) drawStars(t.x + t.w / 2, t.y + t.h * 0.72, Math.min(9, t.w * 0.1), state.progress.stars[i], 3);
+    else drawLock(t.x + t.w / 2, t.y + t.h * 0.68, Math.min(18, t.h * 0.24));
+  }
+  button(S.close, 'CLOSE', null, 'rgba(120,170,255,A)', true, false);
+}
+
+function render() {
+  var L = layout();
+  var sx = 0, sy = 0;
+  if (state.shake > 0) { sx = (Math.random() - 0.5) * state.shake * 20; sy = (Math.random() - 0.5) * state.shake * 20; }
+  ctx.save();
+  ctx.translate(sx, sy);
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#4a6fa5'); g.addColorStop(0.4, '#5a7fb5'); g.addColorStop(1, '#6a8fc5');
+  ctx.fillStyle = g;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+  if (state.mergeFlash > 0) { ctx.fillStyle = 'rgba(255,230,140,' + (0.2 * state.mergeFlash) + ')'; ctx.fillRect(-20, -20, W + 40, H + 40); }
+  drawBoard();
+  drawBanner();
+  drawParticles();
+  drawHud();
+  ctx.restore();
+  if (state.overlay === 'win' || state.overlay === 'lose') drawEnd();
+  else if (state.overlay === 'levels') drawLevels();
+}
+
+// ---------------------------------------------------------------- loop
+var last = performance.now();
+function frame(now) {
+  var dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+// Test / tooling hook: logic-only access (no pointer events) plus layout rects.
+window.mk = {
+  LEVELS: LEVELS, TIERS: TIERS,
+  layout: layout, selectLayout: selectLayout, endLayout: endLayout,
+  startLevel: startLevel, spawn: spawn, buySpawn: buySpawn,
+  mergeInto: mergeInto, canMerge: canMerge, incomePerTick: incomePerTick,
+  isUnlocked: isUnlocked, unlockedList: unlockedList, checkEnd: checkEnd,
+  starsFor: starsFor, update: update,
+  advance: function (sec) { var n = Math.round(sec / 0.05); for (var i = 0; i < n; i++) update(0.05); }
+};
+
+resize();
+loadProgress();
+var startAt = isUnlocked(state.progress.current) ? state.progress.current : 0;
+startLevel(startAt);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
 </html>
