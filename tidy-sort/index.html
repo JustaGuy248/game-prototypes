@@ -5,6 +5,162 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#aaa6b8">
+<script>
+/* ===== MONETIZE: web placeholders only. No ad SDK, no network, no payments. =====
+   Real AdMob + StoreKit are wired in the Expo builds. The IDs below are public. */
+const MONETIZE = {
+  game: 'tidy-sort',
+  appId: 'ca-app-pub-0767523431166214~3777437677',
+  rewardedUnit: 'ca-app-pub-0767523431166214/5637526283',
+  interstitialUnit: 'ca-app-pub-0767523431166214/4460175985',
+  interstitialEvery: 3,        // every 3rd game over / level end
+  rewardedSeconds: 3,          // placeholder rewarded ad length
+  interstitialSkipAfter: 2,    // seconds before Skip is enabled
+  removeAdsPrice: '$2.99',
+  placeholder: true
+};
+</script>
+<script>
+const MON = (function () {
+  var G = MONETIZE.game;
+  function K(n) { return G + '-' + n; }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var plays = parseInt(lsGet(K('plays')) || '0', 10) || 0;
+  var openCount = 0, granted = 0, shown = 0, layer = null, tick = null;
+  var rmButtons = [];
+  function css() {
+    if (document.getElementById('mon-css')) return;
+    var st = document.createElement('style'); st.id = 'mon-css';
+    st.textContent =
+      '.mon-ov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;' +
+      'background:rgba(5,9,20,.94);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#fff;' +
+      '-webkit-user-select:none;user-select:none;touch-action:manipulation;padding:8px;box-sizing:border-box}' +
+      '.mon-card{width:min(92vw,380px);box-sizing:border-box;background:linear-gradient(#18233f,#0e162b);border:2px solid #ffd34d;border-radius:18px;' +
+      'padding:14px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)}' +
+      '.mon-tag{font-size:12px;font-weight:800;letter-spacing:2px;color:#ffd34d;text-transform:uppercase}' +
+      '.mon-title{font-size:26px;font-weight:900;line-height:1.1}' +
+      '.mon-sub{font-size:14px;line-height:1.3;color:rgba(255,255,255,.8);font-weight:600}' +
+      '.mon-big{font-size:34px;font-weight:900;color:#ffd34d;line-height:1}' +
+      '.mon-reward{font-size:14px;font-weight:800;color:#7af3b0}' +
+      '.mon-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}' +
+      '.mon-btn{font:inherit;font-size:16px;font-weight:900;letter-spacing:.5px;min-width:128px;min-height:48px;padding:0 18px;border:0;border-radius:14px;' +
+      'cursor:pointer;color:#06121c;background:linear-gradient(#ffe27a,#f5b82e);box-shadow:0 4px 0 #a8741a;-webkit-appearance:none;appearance:none}' +
+      '.mon-btn.sec{background:#dfe8f2;box-shadow:0 4px 0 #8796a8}' +
+      '.mon-btn[disabled]{opacity:.45;cursor:default;box-shadow:none}' +
+      '.mon-rm{position:fixed;z-index:50;min-width:44px;min-height:44px;height:44px;padding:0 14px;border-radius:12px;border:2px solid rgba(255,255,255,.55);' +
+      'background:rgba(10,16,32,.72);color:#fff;font:800 13px/1 -apple-system,system-ui,sans-serif;letter-spacing:.6px;cursor:pointer;-webkit-appearance:none;appearance:none}' +
+      '.mon-rm.hide{display:none}' +
+      '.mon-watch{font:inherit;min-height:44px;padding:0 14px;border:0;border-radius:12px;cursor:pointer;font-weight:900;font-size:15px;color:#3b2500;' +
+      'background:linear-gradient(#ffe27a,#f5b82e);box-shadow:0 3px 0 #a8741a;-webkit-appearance:none;appearance:none}';
+    document.head.appendChild(st);
+  }
+  function stop(e) { e.stopPropagation(); }
+  function open(kind, html) {
+    css(); close(true);
+    layer = document.createElement('div');
+    layer.className = 'mon-ov'; layer.setAttribute('data-mon', kind);
+    layer.innerHTML = '<div class="mon-card">' + html + '</div>';
+    ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'click', 'keydown', 'keyup', 'contextmenu'].forEach(function (ev) {
+      layer.addEventListener(ev, stop);
+    });
+    document.body.appendChild(layer); openCount++;
+    return layer;
+  }
+  function close(silent) {
+    if (tick) { clearInterval(tick); tick = null; }
+    if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
+    if (layer) openCount = Math.max(0, openCount - 1);
+    layer = null;
+  }
+  function noAds() { return lsGet(K('noads')) === '1'; }
+  /* Rewarded: full-screen placeholder, 3s countdown, then Close grants the reward. */
+  function rewarded(onReward, rewardText) {
+    var secs = MONETIZE.rewardedSeconds;
+    var el = open('rewarded',
+      '<div class="mon-tag">Rewarded ad</div><div class="mon-title">Ad placeholder</div>' +
+      '<div class="mon-sub">A video ad plays here in the App Store version.</div>' +
+      '<div class="mon-big" id="mon-count">' + secs + '</div>' +
+      (rewardText ? '<div class="mon-reward">Reward: ' + rewardText + '</div>' : '') +
+      '<div class="mon-row"><button class="mon-btn" id="mon-close" disabled>Close</button></div>');
+    var btn = el.querySelector('#mon-close'), cnt = el.querySelector('#mon-count');
+    var end = Date.now() + secs * 1000, done = false;
+    function upd() {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      cnt.textContent = left > 0 ? String(left) : 'Done';
+      if (left <= 0) { btn.disabled = false; clearInterval(tick); tick = null; }
+    }
+    upd(); tick = setInterval(upd, 100);
+    btn.addEventListener('click', function () {
+      if (btn.disabled || done) return; done = true;
+      close(); granted++; shown++;
+      try { onReward && onReward(); } catch (e) { if (window.console) console.error(e); }
+    });
+  }
+  /* Interstitial: skippable after 2s. */
+  function interstitial(next) {
+    var secs = MONETIZE.interstitialSkipAfter;
+    var el = open('interstitial',
+      '<div class="mon-tag">Advertisement</div><div class="mon-title">Ad placeholder</div>' +
+      '<div class="mon-sub">A full-screen ad plays here in the App Store version.</div>' +
+      '<div class="mon-row"><button class="mon-btn sec" id="mon-skip" disabled>Skip in ' + secs + '</button></div>');
+    var btn = el.querySelector('#mon-skip'), end = Date.now() + secs * 1000, done = false;
+    function upd() {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      if (left > 0) btn.textContent = 'Skip in ' + left; else { btn.textContent = 'Skip'; btn.disabled = false; clearInterval(tick); tick = null; }
+    }
+    upd(); tick = setInterval(upd, 100);
+    btn.addEventListener('click', function () {
+      if (btn.disabled || done) return; done = true;
+      close(); shown++;
+      try { next && next(); } catch (e) { if (window.console) console.error(e); }
+    });
+  }
+  /* Call when the player leaves an end screen (retry / next / menu). Counts that end;
+     every 3rd one (never the first two plays) shows a skippable interstitial first. */
+  function next(cb) {
+    plays++; lsSet(K('plays'), String(plays));
+    if (!noAds() && plays >= 3 && plays % MONETIZE.interstitialEvery === 0) { interstitial(cb); }
+    else { cb && cb(); }
+  }
+  function removeAdsSheet() {
+    var el = open('removeads',
+      '<div class="mon-tag">Store</div><div class="mon-title">Remove Ads</div>' +
+      '<div class="mon-big">' + MONETIZE.removeAdsPrice + '</div>' +
+      '<div class="mon-sub" id="mon-rm-msg">Available in the App Store version.</div>' +
+      '<div class="mon-row"><button class="mon-btn" id="mon-buy">Buy (placeholder)</button>' +
+      '<button class="mon-btn sec" id="mon-sheet-close">Close</button></div>');
+    el.querySelector('#mon-sheet-close').addEventListener('click', function () { close(); });
+    el.querySelector('#mon-buy').addEventListener('click', function () {
+      lsSet(K('noads'), '1');
+      el.querySelector('#mon-rm-msg').textContent = 'Test mode: ads removed (no real purchase).';
+      el.querySelector('#mon-buy').disabled = true; syncRm();
+      try { window.dispatchEvent(new Event('mon-noads')); } catch (e) {}
+    });
+  }
+  /* Title-screen "Remove Ads" button (DOM). pos = css text for placement. Hides once bought. */
+  function removeAdsButton(pos, parent) {
+    css();
+    var b = document.createElement('button');
+    b.className = 'mon-rm'; b.id = 'mon-rm-btn'; b.type = 'button'; b.textContent = 'REMOVE ADS';
+    b.style.cssText = pos || 'left:12px;bottom:12px';
+    b.addEventListener('click', function (e) { e.stopPropagation(); removeAdsSheet(); });
+    ['pointerdown', 'touchstart', 'mousedown'].forEach(function (ev) { b.addEventListener(ev, stop); });
+    (parent || document.body).appendChild(b); rmButtons.push(b); syncRm();
+    return b;
+  }
+  var lastShow = true;
+  function syncRm() { rmButtons.forEach(function (b) { b.classList.toggle('hide', noAds() || b.getAttribute('data-off') === '1'); }); }
+  function showRm(on) { on = !!on; if (on === lastShow) return; lastShow = on; rmButtons.forEach(function (b) { b.setAttribute('data-off', on ? '0' : '1'); }); syncRm(); }
+  return {
+    cfg: MONETIZE, rewarded: rewarded, interstitial: interstitial, next: next,
+    removeAdsSheet: removeAdsSheet, removeAdsButton: removeAdsButton, showRm: showRm, noAds: noAds,
+    isOpen: function () { return !!layer; },
+    stats: function () { return { plays: plays, granted: granted, shown: shown, noAds: noAds(), open: !!layer }; }
+  };
+})();
+
+</script>
 <title>Tidy Sort</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#aaa6b8;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -322,9 +478,10 @@ function showLose(){overlay='lose';overlayT=time;sfx.lose()}
 
 function onButton(id){
   sfx.tap();
-  if(id==='next'){if(level<NL)startLevel(level+1);else{levelsFrom=null;overlay='levels';overlayT=time}}
-  else if(id==='replay'||id==='retry')startLevel(level);
-  else if(id==='ad'){hearts=1;heartPop=time;overlay=null;loseTimer=-1}
+  if(id==='next'){MON.next(()=>{if(level<NL)startLevel(level+1);else{levelsFrom=null;overlay='levels';overlayT=time}})}
+  else if(id==='replay'||id==='retry')MON.next(()=>startLevel(level));
+  else if(id==='ad'){MON.rewarded(()=>{if(overlay==='lose'){hearts=1;heartPop=time;overlay=null;loseTimer=-1}},'+1 heart')}
+  else if(id==='rmads')MON.removeAdsSheet();
   else if(id==='menu'){if(!overlay){levelsFrom=null;overlay='levels';overlayT=time}}
   else if(id==='close'){overlay=levelsFrom==='title'?'title':null}
   else if(id==='play'){startLevel(save.cur)}
@@ -567,9 +724,11 @@ function drawTitle(){
   ctx.save();ctx.translate(W/2,playTop+38);ctx.scale(pulse,pulse);ctx.translate(-W/2,-(playTop+38));
   button('play','PLAY',bx,playTop,bw,76,'primary',cont?'Continue - Level '+save.cur:null);
   ctx.restore();
-  button('levels','Levels',bx+bw*0.1,playTop+96,bw*0.8,52,'secondary');
+  const cmp=H<720?8:0;
+  button('levels','Levels',bx+bw*0.1,playTop+96-cmp,bw*0.8,52,'secondary');
   // progress pill
-  const py=playTop+96+52+22,pw2=Math.min(W-48,300);
+  const py=playTop+96-cmp+52+22-cmp,pw2=Math.min(W-48,300);
+  if(!MON.noAds())button('rmads','Remove Ads',bx+bw*0.1,py+38+12,bw*0.8,46,'secondary');
   rr((W-pw2)/2,py,pw2,38,19);ctx.fillStyle='rgba(255,255,255,.82)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(90,70,81,.35)';ctx.stroke();
   starPath((W-pw2)/2+26,py+19,10,4.6);ctx.fillStyle='#ffd23f';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#b8860b';ctx.stroke();
   fitText('Stars '+done+'/'+(NL*3)+'   |   Rooms tidied '+cleared+'/'+NL,W/2+14,py+20,14,'#5a4651','800',pw2-60);
