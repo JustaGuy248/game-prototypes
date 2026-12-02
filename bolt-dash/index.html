@@ -3,7 +3,162 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Bolt Dash</title>
+  <script>
+/* ===== MONETIZE: web placeholders only. No ad SDK, no network, no payments. =====
+   Real AdMob + StoreKit are wired in the Expo builds. The IDs below are public. */
+const MONETIZE = {
+  game: 'bolt-dash',
+  appId: 'ca-app-pub-0767523431166214~1095646045',
+  rewardedUnit: 'ca-app-pub-0767523431166214/5953668166',
+  interstitialUnit: 'ca-app-pub-0767523431166214/4640586498',
+  interstitialEvery: 3,        // every 3rd game over / level end
+  rewardedSeconds: 3,          // placeholder rewarded ad length
+  interstitialSkipAfter: 2,    // seconds before Skip is enabled
+  removeAdsPrice: '$2.99',
+  placeholder: true
+};
+</script>
+<script>
+const MON = (function () {
+  var G = MONETIZE.game;
+  function K(n) { return G + '-' + n; }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var plays = parseInt(lsGet(K('plays')) || '0', 10) || 0;
+  var openCount = 0, granted = 0, shown = 0, layer = null, tick = null;
+  var rmButtons = [];
+  function css() {
+    if (document.getElementById('mon-css')) return;
+    var st = document.createElement('style'); st.id = 'mon-css';
+    st.textContent =
+      '.mon-ov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;' +
+      'background:rgba(5,9,20,.94);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#fff;' +
+      '-webkit-user-select:none;user-select:none;touch-action:manipulation;padding:8px;box-sizing:border-box}' +
+      '.mon-card{width:min(92vw,380px);box-sizing:border-box;background:linear-gradient(#18233f,#0e162b);border:2px solid #ffd34d;border-radius:18px;' +
+      'padding:14px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)}' +
+      '.mon-tag{font-size:12px;font-weight:800;letter-spacing:2px;color:#ffd34d;text-transform:uppercase}' +
+      '.mon-title{font-size:26px;font-weight:900;line-height:1.1}' +
+      '.mon-sub{font-size:14px;line-height:1.3;color:rgba(255,255,255,.8);font-weight:600}' +
+      '.mon-big{font-size:34px;font-weight:900;color:#ffd34d;line-height:1}' +
+      '.mon-reward{font-size:14px;font-weight:800;color:#7af3b0}' +
+      '.mon-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}' +
+      '.mon-btn{font:inherit;font-size:16px;font-weight:900;letter-spacing:.5px;min-width:128px;min-height:48px;padding:0 18px;border:0;border-radius:14px;' +
+      'cursor:pointer;color:#06121c;background:linear-gradient(#ffe27a,#f5b82e);box-shadow:0 4px 0 #a8741a;-webkit-appearance:none;appearance:none}' +
+      '.mon-btn.sec{background:#dfe8f2;box-shadow:0 4px 0 #8796a8}' +
+      '.mon-btn[disabled]{opacity:.45;cursor:default;box-shadow:none}' +
+      '.mon-rm{position:fixed;z-index:50;min-width:44px;min-height:44px;height:44px;padding:0 14px;border-radius:12px;border:2px solid rgba(255,255,255,.55);' +
+      'background:rgba(10,16,32,.72);color:#fff;font:800 13px/1 -apple-system,system-ui,sans-serif;letter-spacing:.6px;cursor:pointer;-webkit-appearance:none;appearance:none}' +
+      '.mon-rm.hide{display:none}' +
+      '.mon-watch{font:inherit;min-height:44px;padding:0 14px;border:0;border-radius:12px;cursor:pointer;font-weight:900;font-size:15px;color:#3b2500;' +
+      'background:linear-gradient(#ffe27a,#f5b82e);box-shadow:0 3px 0 #a8741a;-webkit-appearance:none;appearance:none}';
+    document.head.appendChild(st);
+  }
+  function stop(e) { e.stopPropagation(); }
+  function open(kind, html) {
+    css(); close(true);
+    layer = document.createElement('div');
+    layer.className = 'mon-ov'; layer.setAttribute('data-mon', kind);
+    layer.innerHTML = '<div class="mon-card">' + html + '</div>';
+    ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'click', 'keydown', 'keyup', 'contextmenu'].forEach(function (ev) {
+      layer.addEventListener(ev, stop);
+    });
+    document.body.appendChild(layer); openCount++;
+    return layer;
+  }
+  function close(silent) {
+    if (tick) { clearInterval(tick); tick = null; }
+    if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
+    if (layer) openCount = Math.max(0, openCount - 1);
+    layer = null;
+  }
+  function noAds() { return lsGet(K('noads')) === '1'; }
+  /* Rewarded: full-screen placeholder, 3s countdown, then Close grants the reward. */
+  function rewarded(onReward, rewardText) {
+    var secs = MONETIZE.rewardedSeconds;
+    var el = open('rewarded',
+      '<div class="mon-tag">Rewarded ad</div><div class="mon-title">Ad placeholder</div>' +
+      '<div class="mon-sub">A video ad plays here in the App Store version.</div>' +
+      '<div class="mon-big" id="mon-count">' + secs + '</div>' +
+      (rewardText ? '<div class="mon-reward">Reward: ' + rewardText + '</div>' : '') +
+      '<div class="mon-row"><button class="mon-btn" id="mon-close" disabled>Close</button></div>');
+    var btn = el.querySelector('#mon-close'), cnt = el.querySelector('#mon-count');
+    var end = Date.now() + secs * 1000, done = false;
+    function upd() {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      cnt.textContent = left > 0 ? String(left) : 'Done';
+      if (left <= 0) { btn.disabled = false; clearInterval(tick); tick = null; }
+    }
+    upd(); tick = setInterval(upd, 100);
+    btn.addEventListener('click', function () {
+      if (btn.disabled || done) return; done = true;
+      close(); granted++; shown++;
+      try { onReward && onReward(); } catch (e) { if (window.console) console.error(e); }
+    });
+  }
+  /* Interstitial: skippable after 2s. */
+  function interstitial(next) {
+    var secs = MONETIZE.interstitialSkipAfter;
+    var el = open('interstitial',
+      '<div class="mon-tag">Advertisement</div><div class="mon-title">Ad placeholder</div>' +
+      '<div class="mon-sub">A full-screen ad plays here in the App Store version.</div>' +
+      '<div class="mon-row"><button class="mon-btn sec" id="mon-skip" disabled>Skip in ' + secs + '</button></div>');
+    var btn = el.querySelector('#mon-skip'), end = Date.now() + secs * 1000, done = false;
+    function upd() {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      if (left > 0) btn.textContent = 'Skip in ' + left; else { btn.textContent = 'Skip'; btn.disabled = false; clearInterval(tick); tick = null; }
+    }
+    upd(); tick = setInterval(upd, 100);
+    btn.addEventListener('click', function () {
+      if (btn.disabled || done) return; done = true;
+      close(); shown++;
+      try { next && next(); } catch (e) { if (window.console) console.error(e); }
+    });
+  }
+  /* Call when the player leaves an end screen (retry / next / menu). Counts that end;
+     every 3rd one (never the first two plays) shows a skippable interstitial first. */
+  function next(cb) {
+    plays++; lsSet(K('plays'), String(plays));
+    if (!noAds() && plays >= 3 && plays % MONETIZE.interstitialEvery === 0) { interstitial(cb); }
+    else { cb && cb(); }
+  }
+  function removeAdsSheet() {
+    var el = open('removeads',
+      '<div class="mon-tag">Store</div><div class="mon-title">Remove Ads</div>' +
+      '<div class="mon-big">' + MONETIZE.removeAdsPrice + '</div>' +
+      '<div class="mon-sub" id="mon-rm-msg">Available in the App Store version.</div>' +
+      '<div class="mon-row"><button class="mon-btn" id="mon-buy">Buy (placeholder)</button>' +
+      '<button class="mon-btn sec" id="mon-sheet-close">Close</button></div>');
+    el.querySelector('#mon-sheet-close').addEventListener('click', function () { close(); });
+    el.querySelector('#mon-buy').addEventListener('click', function () {
+      lsSet(K('noads'), '1');
+      el.querySelector('#mon-rm-msg').textContent = 'Test mode: ads removed (no real purchase).';
+      el.querySelector('#mon-buy').disabled = true; syncRm();
+    });
+  }
+  /* Title-screen "Remove Ads" button (DOM). pos = css text for placement. Hides once bought. */
+  function removeAdsButton(pos, parent) {
+    css();
+    var b = document.createElement('button');
+    b.className = 'mon-rm'; b.id = 'mon-rm-btn'; b.type = 'button'; b.textContent = 'REMOVE ADS';
+    b.style.cssText = pos || 'left:12px;bottom:12px';
+    b.addEventListener('click', function (e) { e.stopPropagation(); removeAdsSheet(); });
+    ['pointerdown', 'touchstart', 'mousedown'].forEach(function (ev) { b.addEventListener(ev, stop); });
+    (parent || document.body).appendChild(b); rmButtons.push(b); syncRm();
+    return b;
+  }
+  var lastShow = true;
+  function syncRm() { rmButtons.forEach(function (b) { b.classList.toggle('hide', noAds() || b.getAttribute('data-off') === '1'); }); }
+  function showRm(on) { on = !!on; if (on === lastShow) return; lastShow = on; rmButtons.forEach(function (b) { b.setAttribute('data-off', on ? '0' : '1'); }); syncRm(); }
+  return {
+    cfg: MONETIZE, rewarded: rewarded, interstitial: interstitial, next: next,
+    removeAdsSheet: removeAdsSheet, removeAdsButton: removeAdsButton, showRm: showRm, noAds: noAds,
+    isOpen: function () { return !!layer; },
+    stats: function () { return { plays: plays, granted: granted, shown: shown, noAds: noAds(), open: !!layer }; }
+  };
+})();
+
+</script>
+<title>Bolt Dash</title>
   <style>
     * {
       margin: 0;
@@ -44,6 +199,17 @@
     const NEAR_MISS_THRESHOLD = 50;
     const COMBO_DURATION = 1.5;
     const HIGH_SCORE_KEY = 'bolt-dash-high';
+    const PX_PER_M = 32; // 32 world px = 1 displayed meter (100m ~ 12s, 250m ~ 26s, 500m ~ 44s, 1000m ~ 72s)
+    function loadBestM() {
+      // best used to be stored in raw px labelled 'm'; convert once to real meters
+      let v = Number(localStorage.getItem(HIGH_SCORE_KEY) || 0);
+      if (localStorage.getItem('bolt-dash-units') !== 'm32') {
+        v = Math.floor(v / PX_PER_M);
+        localStorage.setItem(HIGH_SCORE_KEY, String(v));
+        localStorage.setItem('bolt-dash-units', 'm32');
+      }
+      return v;
+    }
     const BOLTS_KEY = 'bolt-dash-bolts';
     
     // Difficulty ramp config
@@ -245,7 +411,7 @@
       distance: 0,
       boltsCollected: 0,
       totalBolts: Number(localStorage.getItem(BOLTS_KEY) || 0),
-      best: Number(localStorage.getItem(HIGH_SCORE_KEY) || 0),
+      best: loadBestM(),
       runSpeed: RUN_SPEED_START,
       lastPlatformX: 0,
       playTime: 0,
@@ -271,8 +437,12 @@
       flashColor: '255,255,255',
       trail: [],
       prevHadObstacle: false,
+      reviveUsed: false,
+      invuln: 0,
+      boltsBanked: 0,
     };
-    const MILESTONES = [250, 500, 1000];
+    const MILESTONES = [100, 250, 500, 1000];
+    function distM() { return Math.floor(state.distance / PX_PER_M); }
     function showToast(text) { state.toastText = text; state.toastT = 2; }
     
     // ============= ROBOT DRAWING =============
@@ -435,6 +605,9 @@
       state.camera.x = 0;
       state.distance = 0;
       state.boltsCollected = 0;
+      state.boltsBanked = 0;
+      state.reviveUsed = false;
+      state.invuln = 0;
       state.runSpeed = RUN_SPEED_START;
       state.shakeIntensity = 0;
       state.nearMissBonus = 0;
@@ -443,6 +616,29 @@
       particles.length = 0;
     }
     
+    // Rewarded revive (once per run): back onto the next solid platform, short invulnerability.
+    function revive() {
+      if (state.phase !== 'dead' || state.reviveUsed) return;
+      state.reviveUsed = true;
+      const p = state.player;
+      let plat = null;
+      for (const pl of state.platforms) {
+        if (pl.x + pl.w > p.x + PLAYER_RADIUS + 90 && (!plat || pl.x < plat.x)) plat = pl;
+      }
+      if (plat) {
+        const dx = plat.x + PLAYER_RADIUS + 20 - p.x;
+        if (dx > 0) { p.x += dx; state.distance += dx; state.camera.x = state.distance; }
+        p.y = plat.y - PLAYER_RADIUS;
+      }
+      p.vy = 0; p.onGround = true; p.hasDoubleJump = true; p.isSlamming = false;
+      state.obstacles = state.obstacles.filter(o => o.x + o.w < p.x - 90 || o.x > p.x + 280);
+      state.invuln = 1.6;
+      state.shakeIntensity = 0; state.shakeX = 0; state.shakeY = 0; state.flash = 0;
+      state.phase = 'playing';
+      showToast('REVIVED!');
+      playSound('milestone');
+    }
+
     // ============= INPUT =============
     let tapTime = 0;
     
@@ -455,10 +651,12 @@
       };
     }
     function deadLayout() {
-      const pw = Math.min(340, W - 40), ph = 250;
+      const hasAd = !state.reviveUsed;
+      const pw = Math.min(340, W - 40), ph = hasAd ? 306 : 250;
       const px = (W - pw) / 2, py = (H - ph) / 2;
       const by = py + ph - 48 - 18;
-      return { px, py, pw, ph, retry: { x: W / 2 - 131, y: by, w: 150, h: 48 }, menu: { x: W / 2 + 31, y: by, w: 100, h: 48 } };
+      const ad = hasAd ? { x: px + 24, y: py + 166, w: pw - 48, h: 48 } : null;
+      return { px, py, pw, ph, ad, retry: { x: W / 2 - 131, y: by, w: 150, h: 48 }, menu: { x: W / 2 + 31, y: by, w: 100, h: 48 } };
     }
     
     function handleTap(e) {
@@ -483,14 +681,19 @@
       if (state.phase === 'dead') {
         if (performance.now() - state.deadAt < 400) return; // ignore panic taps right after dying
         const D = deadLayout();
-        if (cx !== undefined && inRect(D.menu, cx, cy)) {
-          state.phase = 'ready';
-          state.platforms = []; state.obstacles = []; state.bolts = []; particles.length = 0;
-          state.shakeX = 0; state.shakeY = 0; state.shakeIntensity = 0;
+        if (cx !== undefined && D.ad && inRect(D.ad, cx, cy)) {
+          MON.rewarded(revive, 'revive and keep running');
           return;
         }
-        state.phase = 'playing';
-        initGame();
+        if (cx !== undefined && inRect(D.menu, cx, cy)) {
+          MON.next(() => {
+            state.phase = 'ready';
+            state.platforms = []; state.obstacles = []; state.bolts = []; particles.length = 0;
+            state.shakeX = 0; state.shakeY = 0; state.shakeIntensity = 0;
+          });
+          return;
+        }
+        MON.next(() => { state.phase = 'playing'; initGame(); });
         return;
       }
       
@@ -613,13 +816,13 @@
       
       // Distance milestones + passing your best
       for (const ms of MILESTONES) {
-        if (!state.msHit[ms] && state.distance >= ms) {
+        if (!state.msHit[ms] && state.distance >= ms * PX_PER_M) {
           state.msHit[ms] = true;
           showToast(ms + 'm!');
           playSound('milestone');
         }
       }
-      if (state.runBest > 0 && !state.bestPassed && state.distance > state.runBest) {
+      if (state.runBest > 0 && !state.bestPassed && state.distance > state.runBest * PX_PER_M) {
         state.bestPassed = true;
         showToast('NEW BEST!');
         playSound('doubleJump');
@@ -698,17 +901,20 @@
           );
         }
         
-        if (Math.floor(state.distance) > state.best) {
-          state.best = Math.floor(state.distance);
+        if (distM() > state.best) {
+          state.best = distM();
           localStorage.setItem(HIGH_SCORE_KEY, state.best);
         }
-        state.totalBolts += state.boltsCollected;
+        state.totalBolts += state.boltsCollected - state.boltsBanked;
+        state.boltsBanked = state.boltsCollected;
         localStorage.setItem(BOLTS_KEY, state.totalBolts);
         return;
       }
       
       // Check obstacle collision
+      if (state.invuln > 0) state.invuln -= dt;
       for (const obs of state.obstacles) {
+        if (state.invuln > 0) continue;
         if (state.player.x + PLAYER_RADIUS > obs.x &&
             state.player.x - PLAYER_RADIUS < obs.x + obs.w &&
             state.player.y + PLAYER_RADIUS > obs.y &&
@@ -733,11 +939,12 @@
             );
           }
           
-          if (Math.floor(state.distance) > state.best) {
-            state.best = Math.floor(state.distance);
+          if (distM() > state.best) {
+            state.best = distM();
             localStorage.setItem(HIGH_SCORE_KEY, state.best);
           }
-          state.totalBolts += state.boltsCollected;
+          state.totalBolts += state.boltsCollected - state.boltsBanked;
+        state.boltsBanked = state.boltsCollected;
           localStorage.setItem(BOLTS_KEY, state.totalBolts);
           return;
         }
@@ -1007,7 +1214,7 @@
     
     function drawBestMarker() {
       if (state.phase === 'ready' || !(state.runBest > 0)) return;
-      const x = state.originX + state.runBest;
+      const x = state.originX + state.runBest * PX_PER_M;
       if (x < state.camera.x - 80 || x > state.camera.x + W + 80) return;
       const top = H - 250, bottom = H - 100;
       ctx.save();
@@ -1131,7 +1338,7 @@
       ctx.font = 'bold 32px system-ui';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(Math.floor(state.distance) + 'm', pad, pad);
+      ctx.fillText(distM() + 'm', pad, pad);
       
       // Bolts
       ctx.font = 'bold 20px system-ui';
@@ -1202,7 +1409,7 @@
         ctx.fill();
         ctx.stroke();
         
-        const dist = Math.floor(state.distance);
+        const dist = distM();
         const isBest = dist > 0 && dist >= state.best;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1224,6 +1431,7 @@
         ctx.fillStyle = '#FFD700';
         ctx.fillText('⚡ ' + state.boltsCollected, W / 2, D.py + 150);
         
+        if (D.ad) roundBtn(D.ad, '#F5B82E', '\u25B6 WATCH AD: REVIVE', 'bold 18px system-ui', '#3b2500');
         roundBtn(D.retry, '#2E9E5B', 'RETRY', 'bold 24px system-ui', '#FFF');
         roundBtn(D.menu, '#3A4A6B', 'MENU', 'bold 20px system-ui', '#FFF');
       }
@@ -1268,7 +1476,9 @@
       if (!inMenu) {
         drawTrail();
         const blink = Math.floor(Date.now() / 200) % 20 === 0;
+        if (state.invuln > 0) ctx.globalAlpha = (Math.floor(Date.now() / 90) % 2) ? 0.45 : 1;
         drawRobot(state.player.x, state.player.y, blink);
+        ctx.globalAlpha = 1;
       }
       
       // Draw particles
@@ -1277,6 +1487,7 @@
       ctx.restore();
       ctx.restore();
       
+      MON.showRm(state.phase === 'ready');
       // Draw UI
       drawUI();
     }
@@ -1295,6 +1506,7 @@
       requestAnimationFrame(loop);
     }
     
+    MON.removeAdsButton('left:16px;bottom:16px');
     requestAnimationFrame(loop);
   </script>
 </body>
