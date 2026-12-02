@@ -5,7 +5,163 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Tide Out</title>
+  <script>
+/* ===== MONETIZE: web placeholders only. No ad SDK, no network, no payments. =====
+   Real AdMob + StoreKit are wired in the Expo builds. The IDs below are public. */
+const MONETIZE = {
+  game: 'tide-out',
+  appId: 'ca-app-pub-0767523431166214~8782564376',
+  rewardedUnit: 'ca-app-pub-0767523431166214/8838192665',
+  interstitialUnit: 'ca-app-pub-0767523431166214/6950607957',
+  interstitialEvery: 3,        // every 3rd game over / level end
+  rewardedSeconds: 3,          // placeholder rewarded ad length
+  interstitialSkipAfter: 2,    // seconds before Skip is enabled
+  removeAdsPrice: '$2.99',
+  placeholder: true
+};
+</script>
+<script>
+const MON = (function () {
+  var G = MONETIZE.game;
+  function K(n) { return G + '-' + n; }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var plays = parseInt(lsGet(K('plays')) || '0', 10) || 0;
+  var openCount = 0, granted = 0, shown = 0, layer = null, tick = null;
+  var rmButtons = [];
+  function css() {
+    if (document.getElementById('mon-css')) return;
+    var st = document.createElement('style'); st.id = 'mon-css';
+    st.textContent =
+      '.mon-ov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;' +
+      'background:rgba(5,9,20,.94);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#fff;' +
+      '-webkit-user-select:none;user-select:none;touch-action:manipulation;padding:8px;box-sizing:border-box}' +
+      '.mon-card{width:min(92vw,380px);box-sizing:border-box;background:linear-gradient(#18233f,#0e162b);border:2px solid #ffd34d;border-radius:18px;' +
+      'padding:14px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)}' +
+      '.mon-tag{font-size:12px;font-weight:800;letter-spacing:2px;color:#ffd34d;text-transform:uppercase}' +
+      '.mon-title{font-size:26px;font-weight:900;line-height:1.1}' +
+      '.mon-sub{font-size:14px;line-height:1.3;color:rgba(255,255,255,.8);font-weight:600}' +
+      '.mon-big{font-size:34px;font-weight:900;color:#ffd34d;line-height:1}' +
+      '.mon-reward{font-size:14px;font-weight:800;color:#7af3b0}' +
+      '.mon-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}' +
+      '.mon-btn{font:inherit;font-size:16px;font-weight:900;letter-spacing:.5px;min-width:128px;min-height:48px;padding:0 18px;border:0;border-radius:14px;' +
+      'cursor:pointer;color:#06121c;background:linear-gradient(#ffe27a,#f5b82e);box-shadow:0 4px 0 #a8741a;-webkit-appearance:none;appearance:none}' +
+      '.mon-btn.sec{background:#dfe8f2;box-shadow:0 4px 0 #8796a8}' +
+      '.mon-btn[disabled]{opacity:.45;cursor:default;box-shadow:none}' +
+      '.mon-rm{position:fixed;z-index:50;min-width:44px;min-height:44px;height:44px;padding:0 14px;border-radius:12px;border:2px solid rgba(255,255,255,.55);' +
+      'background:rgba(10,16,32,.72);color:#fff;font:800 13px/1 -apple-system,system-ui,sans-serif;letter-spacing:.6px;cursor:pointer;-webkit-appearance:none;appearance:none}' +
+      '.mon-rm.hide{display:none}' +
+      '.mon-watch{font:inherit;min-height:44px;padding:0 14px;border:0;border-radius:12px;cursor:pointer;font-weight:900;font-size:15px;color:#3b2500;' +
+      'background:linear-gradient(#ffe27a,#f5b82e);box-shadow:0 3px 0 #a8741a;-webkit-appearance:none;appearance:none}';
+    document.head.appendChild(st);
+  }
+  function stop(e) { e.stopPropagation(); }
+  function open(kind, html) {
+    css(); close(true);
+    layer = document.createElement('div');
+    layer.className = 'mon-ov'; layer.setAttribute('data-mon', kind);
+    layer.innerHTML = '<div class="mon-card">' + html + '</div>';
+    ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'click', 'keydown', 'keyup', 'contextmenu'].forEach(function (ev) {
+      layer.addEventListener(ev, stop);
+    });
+    document.body.appendChild(layer); openCount++;
+    return layer;
+  }
+  function close(silent) {
+    if (tick) { clearInterval(tick); tick = null; }
+    if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
+    if (layer) openCount = Math.max(0, openCount - 1);
+    layer = null;
+  }
+  function noAds() { return lsGet(K('noads')) === '1'; }
+  /* Rewarded: full-screen placeholder, 3s countdown, then Close grants the reward. */
+  function rewarded(onReward, rewardText) {
+    var secs = MONETIZE.rewardedSeconds;
+    var el = open('rewarded',
+      '<div class="mon-tag">Rewarded ad</div><div class="mon-title">Ad placeholder</div>' +
+      '<div class="mon-sub">A video ad plays here in the App Store version.</div>' +
+      '<div class="mon-big" id="mon-count">' + secs + '</div>' +
+      (rewardText ? '<div class="mon-reward">Reward: ' + rewardText + '</div>' : '') +
+      '<div class="mon-row"><button class="mon-btn" id="mon-close" disabled>Close</button></div>');
+    var btn = el.querySelector('#mon-close'), cnt = el.querySelector('#mon-count');
+    var end = Date.now() + secs * 1000, done = false;
+    function upd() {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      cnt.textContent = left > 0 ? String(left) : 'Done';
+      if (left <= 0) { btn.disabled = false; clearInterval(tick); tick = null; }
+    }
+    upd(); tick = setInterval(upd, 100);
+    btn.addEventListener('click', function () {
+      if (btn.disabled || done) return; done = true;
+      close(); granted++; shown++;
+      try { onReward && onReward(); } catch (e) { if (window.console) console.error(e); }
+    });
+  }
+  /* Interstitial: skippable after 2s. */
+  function interstitial(next) {
+    var secs = MONETIZE.interstitialSkipAfter;
+    var el = open('interstitial',
+      '<div class="mon-tag">Advertisement</div><div class="mon-title">Ad placeholder</div>' +
+      '<div class="mon-sub">A full-screen ad plays here in the App Store version.</div>' +
+      '<div class="mon-row"><button class="mon-btn sec" id="mon-skip" disabled>Skip in ' + secs + '</button></div>');
+    var btn = el.querySelector('#mon-skip'), end = Date.now() + secs * 1000, done = false;
+    function upd() {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      if (left > 0) btn.textContent = 'Skip in ' + left; else { btn.textContent = 'Skip'; btn.disabled = false; clearInterval(tick); tick = null; }
+    }
+    upd(); tick = setInterval(upd, 100);
+    btn.addEventListener('click', function () {
+      if (btn.disabled || done) return; done = true;
+      close(); shown++;
+      try { next && next(); } catch (e) { if (window.console) console.error(e); }
+    });
+  }
+  /* Call when the player leaves an end screen (retry / next / menu). Counts that end;
+     every 3rd one (never the first two plays) shows a skippable interstitial first. */
+  function next(cb) {
+    plays++; lsSet(K('plays'), String(plays));
+    if (!noAds() && plays >= 3 && plays % MONETIZE.interstitialEvery === 0) { interstitial(cb); }
+    else { cb && cb(); }
+  }
+  function removeAdsSheet() {
+    var el = open('removeads',
+      '<div class="mon-tag">Store</div><div class="mon-title">Remove Ads</div>' +
+      '<div class="mon-big">' + MONETIZE.removeAdsPrice + '</div>' +
+      '<div class="mon-sub" id="mon-rm-msg">Available in the App Store version.</div>' +
+      '<div class="mon-row"><button class="mon-btn" id="mon-buy">Buy (placeholder)</button>' +
+      '<button class="mon-btn sec" id="mon-sheet-close">Close</button></div>');
+    el.querySelector('#mon-sheet-close').addEventListener('click', function () { close(); });
+    el.querySelector('#mon-buy').addEventListener('click', function () {
+      lsSet(K('noads'), '1');
+      el.querySelector('#mon-rm-msg').textContent = 'Test mode: ads removed (no real purchase).';
+      el.querySelector('#mon-buy').disabled = true; syncRm();
+      try { window.dispatchEvent(new Event('mon-noads')); } catch (e) {}
+    });
+  }
+  /* Title-screen "Remove Ads" button (DOM). pos = css text for placement. Hides once bought. */
+  function removeAdsButton(pos, parent) {
+    css();
+    var b = document.createElement('button');
+    b.className = 'mon-rm'; b.id = 'mon-rm-btn'; b.type = 'button'; b.textContent = 'REMOVE ADS';
+    b.style.cssText = pos || 'left:12px;bottom:12px';
+    b.addEventListener('click', function (e) { e.stopPropagation(); removeAdsSheet(); });
+    ['pointerdown', 'touchstart', 'mousedown'].forEach(function (ev) { b.addEventListener(ev, stop); });
+    (parent || document.body).appendChild(b); rmButtons.push(b); syncRm();
+    return b;
+  }
+  var lastShow = true;
+  function syncRm() { rmButtons.forEach(function (b) { b.classList.toggle('hide', noAds() || b.getAttribute('data-off') === '1'); }); }
+  function showRm(on) { on = !!on; if (on === lastShow) return; lastShow = on; rmButtons.forEach(function (b) { b.setAttribute('data-off', on ? '0' : '1'); }); syncRm(); }
+  return {
+    cfg: MONETIZE, rewarded: rewarded, interstitial: interstitial, next: next,
+    removeAdsSheet: removeAdsSheet, removeAdsButton: removeAdsButton, showRm: showRm, noAds: noAds,
+    isOpen: function () { return !!layer; },
+    stats: function () { return { plays: plays, granted: granted, shown: shown, noAds: noAds(), open: !!layer }; }
+  };
+})();
+
+</script>
+<title>Tide Out</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
@@ -179,6 +335,16 @@
     }
     #menu-btn.hidden { display: none; }
     #menu { z-index: 4; gap: 10px; }
+    #result { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: rgba(8,14,26,0.55); }
+    #result.hidden { display: none; }
+    .rcard { width: min(88vw, 360px); box-sizing: border-box; background: linear-gradient(#18304a, #0f1d30); border: 2px solid #3ed2c4; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 0 10px 36px rgba(0,0,0,0.5); }
+    #r-title { font-size: 30px; font-weight: 900; color: #fff; line-height: 1.1; }
+    #r-sub { font-size: 15px; font-weight: 700; color: #ffd34d; }
+    .rrow { display: flex; gap: 10px; width: 100%; justify-content: center; }
+    .rbtn { font-family: inherit; cursor: pointer; border: 0; border-radius: 14px; min-height: 48px; min-width: 96px; flex: 1; padding: 0 12px; font-size: 16px; font-weight: 900; letter-spacing: 1px; color: #06222a; background: #e6f4f6; box-shadow: 0 3px 0 #8fb3b8; pointer-events: all; }
+    .rbtn.go { background: linear-gradient(#7af3e6, #2fb7a9); box-shadow: 0 4px 0 #1a7f75; }
+    .rbtn.ad { width: 100%; flex: none; background: linear-gradient(#ffe27a, #f5b82e); box-shadow: 0 4px 0 #a8741a; color: #3b2500; }
+    #r-ad.hidden, #r-next.hidden { display: none; }
   </style>
 </head>
 <body>
@@ -197,9 +363,17 @@
   <div id="title">
     <div class="logo"><div class="botface"></div><span class="w t" style="animation-delay:0s">T</span><span class="w t" style="animation-delay:.15s">I</span><span class="w t" style="animation-delay:.3s">D</span><span class="w t" style="animation-delay:.45s">E</span><span class="gap"></span><span class="w o" style="animation-delay:.6s">O</span><span class="w o" style="animation-delay:.75s">U</span><span class="w o" style="animation-delay:.9s">T</span></div>
     <button id="play-btn" class="playbtn">PLAY<small id="play-sub">Level 1</small></button>
-    <div class="trow"><button id="levels-btn" class="sec">LEVELS</button><button id="snd-btn" class="sec">SOUND: ON</button></div>
+    <div class="trow"><button id="levels-btn" class="sec">LEVELS</button><button id="snd-btn" class="sec">SOUND: ON</button><button id="rm-btn" class="sec">REMOVE ADS</button></div>
     <div id="progress">Level 1 of 12 · ⭐ 0/36</div>
     <div class="howto">Pull back on the bot and let go to flick it. Knock every crate and bot into the tide before the water rises.</div>
+  </div>
+  <div id="result" class="hidden">
+    <div class="rcard">
+      <div id="r-title">VICTORY!</div>
+      <div id="r-sub"></div>
+      <button id="r-ad" class="rbtn ad hidden">&#9654; WATCH AD: HOLD THE TIDE</button>
+      <div class="rrow"><button id="r-retry" class="rbtn">RETRY</button><button id="r-next" class="rbtn go hidden">NEXT</button><button id="r-menu" class="rbtn">MENU</button></div>
+    </div>
   </div>
   <div id="menu" class="hidden">
     <div class="menu-title">SELECT LEVEL</div>
@@ -463,6 +637,8 @@ function screenToGame(x, y) {
 
 // Start level
 function startLevel(levelIndex) {
+  hideResult();
+  state.contUsed = false;
   document.getElementById('hud').style.visibility = '';
   const level = LEVELS[levelIndex];
   state.phase = 'playing';
@@ -543,6 +719,8 @@ function startLevel(levelIndex) {
 // Show menu
 function showTitle() {
   state.phase = 'menu';
+  hideResult();
+  document.getElementById('rm-btn').style.display = MON.noAds() ? 'none' : '';
   document.getElementById('hud').style.visibility = 'hidden';
   document.getElementById('menu').classList.add('hidden');
   document.getElementById('menu-btn').classList.add('hidden');
@@ -558,6 +736,7 @@ function showTitle() {
 
 function showMenu() {
   state.phase = 'menu';
+  hideResult();
   document.getElementById('hud').style.visibility = 'hidden';
   document.getElementById('title').classList.add('hidden');
   document.getElementById('menu-btn').classList.add('hidden');
@@ -580,6 +759,28 @@ function showMenu() {
     grid.appendChild(btn);
   });
   playSound(500, 0.08);
+}
+
+// Result panel (win / lose) with rewarded + interstitial placeholders
+function hideResult() { document.getElementById('result').classList.add('hidden'); }
+function showResult(kind) {
+  if (state.phase !== kind) return;
+  const level = LEVELS[state.currentLevel];
+  const win = kind === 'win';
+  document.getElementById('r-title').textContent = win ? '\uD83C\uDF89 VICTORY!' : '\uD83C\uDF0A TIDE ROSE!';
+  const stars = state.levelStars[state.currentLevel] || 0;
+  document.getElementById('r-sub').textContent = win
+    ? 'Level ' + (state.currentLevel + 1) + ' \u00B7 ' + state.flicks + ' flicks' + (state.lastStars ? ' \u00B7 ' + '\u2B50'.repeat(state.lastStars) : '')
+    : 'Level ' + (state.currentLevel + 1) + ' \u00B7 the tide reached the top';
+  document.getElementById('r-ad').classList.toggle('hidden', win || state.contUsed);
+  document.getElementById('r-next').classList.toggle('hidden', !(win && state.currentLevel + 1 < LEVELS.length));
+  document.getElementById('result').classList.remove('hidden');
+}
+function continueWithAd() {
+  state.contUsed = true;
+  state.tidePercent = Math.max(0, state.tidePercent - 50);
+  state.phase = 'playing';
+  hideResult();
 }
 
 // Win/lose
@@ -607,7 +808,8 @@ function checkWin() {
     
     playSound(600, 0.2);
     playSound(700, 0.2);
-    setTimeout(() => { if (state.phase === 'win') showTitle(); }, 2000);
+    state.lastStars = stars;
+    setTimeout(() => showResult('win'), 500);
   }
 }
 
@@ -615,7 +817,7 @@ function checkLose() {
   if (state.tidePercent >= 100) {
     state.phase = 'lose';
     playSound(200, 0.3);
-    setTimeout(() => { if (state.phase === 'lose') showTitle(); }, 2000);
+    setTimeout(() => showResult('lose'), 500);
   }
 }
 
@@ -872,15 +1074,7 @@ function draw() {
   
   // Win/lose message
   const msg = document.getElementById('message');
-  if (state.phase === 'win') {
-    msg.textContent = '🎉 VICTORY!';
-    msg.style.display = 'block';
-  } else if (state.phase === 'lose') {
-    msg.textContent = '🌊 TIDE ROSE!';
-    msg.style.display = 'block';
-  } else {
-    msg.style.display = 'none';
-  }
+  msg.style.display = 'none';
   
   ctx.restore();
 }
@@ -891,6 +1085,12 @@ window.addEventListener('resize', resize);
 document.getElementById('play-btn').onclick = () => startLevel(Math.min(state.unlockedLevel, LEVELS.length) - 1);
 document.getElementById('levels-btn').onclick = () => showMenu();
 document.getElementById('back-btn').onclick = () => showTitle();
+document.getElementById('rm-btn').onclick = () => MON.removeAdsSheet();
+window.addEventListener('mon-noads', () => { document.getElementById('rm-btn').style.display = 'none'; });
+document.getElementById('r-ad').onclick = () => MON.rewarded(continueWithAd, 'tide pushed back 50%');
+document.getElementById('r-retry').onclick = () => MON.next(() => startLevel(state.currentLevel));
+document.getElementById('r-next').onclick = () => MON.next(() => startLevel(state.currentLevel + 1));
+document.getElementById('r-menu').onclick = () => MON.next(() => showTitle());
 document.getElementById('menu-btn').onclick = () => showTitle();
 document.getElementById('snd-btn').onclick = () => {
   state.sound = !state.sound;
