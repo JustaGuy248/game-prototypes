@@ -6,6 +6,162 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1d1650">
+<script>
+/* ===== MONETIZE: web placeholders only. No ad SDK, no network, no payments. =====
+   Real AdMob + StoreKit are wired in the Expo builds. The IDs below are public. */
+const MONETIZE = {
+  game: 'slice-drop',
+  appId: 'ca-app-pub-0767523431166214~4843319360',
+  rewardedUnit: 'ca-app-pub-0767523431166214/3147094314',
+  interstitialUnit: 'ca-app-pub-0767523431166214/2014423156',
+  interstitialEvery: 3,        // every 3rd game over / level end
+  rewardedSeconds: 3,          // placeholder rewarded ad length
+  interstitialSkipAfter: 2,    // seconds before Skip is enabled
+  removeAdsPrice: '$2.99',
+  placeholder: true
+};
+</script>
+<script>
+const MON = (function () {
+  var G = MONETIZE.game;
+  function K(n) { return G + '-' + n; }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var plays = parseInt(lsGet(K('plays')) || '0', 10) || 0;
+  var openCount = 0, granted = 0, shown = 0, layer = null, tick = null;
+  var rmButtons = [];
+  function css() {
+    if (document.getElementById('mon-css')) return;
+    var st = document.createElement('style'); st.id = 'mon-css';
+    st.textContent =
+      '.mon-ov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;' +
+      'background:rgba(5,9,20,.94);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#fff;' +
+      '-webkit-user-select:none;user-select:none;touch-action:manipulation;padding:8px;box-sizing:border-box}' +
+      '.mon-card{width:min(92vw,380px);box-sizing:border-box;background:linear-gradient(#18233f,#0e162b);border:2px solid #ffd34d;border-radius:18px;' +
+      'padding:14px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)}' +
+      '.mon-tag{font-size:12px;font-weight:800;letter-spacing:2px;color:#ffd34d;text-transform:uppercase}' +
+      '.mon-title{font-size:26px;font-weight:900;line-height:1.1}' +
+      '.mon-sub{font-size:14px;line-height:1.3;color:rgba(255,255,255,.8);font-weight:600}' +
+      '.mon-big{font-size:34px;font-weight:900;color:#ffd34d;line-height:1}' +
+      '.mon-reward{font-size:14px;font-weight:800;color:#7af3b0}' +
+      '.mon-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}' +
+      '.mon-btn{font:inherit;font-size:16px;font-weight:900;letter-spacing:.5px;min-width:128px;min-height:48px;padding:0 18px;border:0;border-radius:14px;' +
+      'cursor:pointer;color:#06121c;background:linear-gradient(#ffe27a,#f5b82e);box-shadow:0 4px 0 #a8741a;-webkit-appearance:none;appearance:none}' +
+      '.mon-btn.sec{background:#dfe8f2;box-shadow:0 4px 0 #8796a8}' +
+      '.mon-btn[disabled]{opacity:.45;cursor:default;box-shadow:none}' +
+      '.mon-rm{position:fixed;z-index:50;min-width:44px;min-height:44px;height:44px;padding:0 14px;border-radius:12px;border:2px solid rgba(255,255,255,.55);' +
+      'background:rgba(10,16,32,.72);color:#fff;font:800 13px/1 -apple-system,system-ui,sans-serif;letter-spacing:.6px;cursor:pointer;-webkit-appearance:none;appearance:none}' +
+      '.mon-rm.hide{display:none}' +
+      '.mon-watch{font:inherit;min-height:44px;padding:0 14px;border:0;border-radius:12px;cursor:pointer;font-weight:900;font-size:15px;color:#3b2500;' +
+      'background:linear-gradient(#ffe27a,#f5b82e);box-shadow:0 3px 0 #a8741a;-webkit-appearance:none;appearance:none}';
+    document.head.appendChild(st);
+  }
+  function stop(e) { e.stopPropagation(); }
+  function open(kind, html) {
+    css(); close(true);
+    layer = document.createElement('div');
+    layer.className = 'mon-ov'; layer.setAttribute('data-mon', kind);
+    layer.innerHTML = '<div class="mon-card">' + html + '</div>';
+    ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'click', 'keydown', 'keyup', 'contextmenu'].forEach(function (ev) {
+      layer.addEventListener(ev, stop);
+    });
+    document.body.appendChild(layer); openCount++;
+    return layer;
+  }
+  function close(silent) {
+    if (tick) { clearInterval(tick); tick = null; }
+    if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
+    if (layer) openCount = Math.max(0, openCount - 1);
+    layer = null;
+  }
+  function noAds() { return lsGet(K('noads')) === '1'; }
+  /* Rewarded: full-screen placeholder, 3s countdown, then Close grants the reward. */
+  function rewarded(onReward, rewardText) {
+    var secs = MONETIZE.rewardedSeconds;
+    var el = open('rewarded',
+      '<div class="mon-tag">Rewarded ad</div><div class="mon-title">Ad placeholder</div>' +
+      '<div class="mon-sub">A video ad plays here in the App Store version.</div>' +
+      '<div class="mon-big" id="mon-count">' + secs + '</div>' +
+      (rewardText ? '<div class="mon-reward">Reward: ' + rewardText + '</div>' : '') +
+      '<div class="mon-row"><button class="mon-btn" id="mon-close" disabled>Close</button></div>');
+    var btn = el.querySelector('#mon-close'), cnt = el.querySelector('#mon-count');
+    var end = Date.now() + secs * 1000, done = false;
+    function upd() {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      cnt.textContent = left > 0 ? String(left) : 'Done';
+      if (left <= 0) { btn.disabled = false; clearInterval(tick); tick = null; }
+    }
+    upd(); tick = setInterval(upd, 100);
+    btn.addEventListener('click', function () {
+      if (btn.disabled || done) return; done = true;
+      close(); granted++; shown++;
+      try { onReward && onReward(); } catch (e) { if (window.console) console.error(e); }
+    });
+  }
+  /* Interstitial: skippable after 2s. */
+  function interstitial(next) {
+    var secs = MONETIZE.interstitialSkipAfter;
+    var el = open('interstitial',
+      '<div class="mon-tag">Advertisement</div><div class="mon-title">Ad placeholder</div>' +
+      '<div class="mon-sub">A full-screen ad plays here in the App Store version.</div>' +
+      '<div class="mon-row"><button class="mon-btn sec" id="mon-skip" disabled>Skip in ' + secs + '</button></div>');
+    var btn = el.querySelector('#mon-skip'), end = Date.now() + secs * 1000, done = false;
+    function upd() {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      if (left > 0) btn.textContent = 'Skip in ' + left; else { btn.textContent = 'Skip'; btn.disabled = false; clearInterval(tick); tick = null; }
+    }
+    upd(); tick = setInterval(upd, 100);
+    btn.addEventListener('click', function () {
+      if (btn.disabled || done) return; done = true;
+      close(); shown++;
+      try { next && next(); } catch (e) { if (window.console) console.error(e); }
+    });
+  }
+  /* Call when the player leaves an end screen (retry / next / menu). Counts that end;
+     every 3rd one (never the first two plays) shows a skippable interstitial first. */
+  function next(cb) {
+    plays++; lsSet(K('plays'), String(plays));
+    if (!noAds() && plays >= 3 && plays % MONETIZE.interstitialEvery === 0) { interstitial(cb); }
+    else { cb && cb(); }
+  }
+  function removeAdsSheet() {
+    var el = open('removeads',
+      '<div class="mon-tag">Store</div><div class="mon-title">Remove Ads</div>' +
+      '<div class="mon-big">' + MONETIZE.removeAdsPrice + '</div>' +
+      '<div class="mon-sub" id="mon-rm-msg">Available in the App Store version.</div>' +
+      '<div class="mon-row"><button class="mon-btn" id="mon-buy">Buy (placeholder)</button>' +
+      '<button class="mon-btn sec" id="mon-sheet-close">Close</button></div>');
+    el.querySelector('#mon-sheet-close').addEventListener('click', function () { close(); });
+    el.querySelector('#mon-buy').addEventListener('click', function () {
+      lsSet(K('noads'), '1');
+      el.querySelector('#mon-rm-msg').textContent = 'Test mode: ads removed (no real purchase).';
+      el.querySelector('#mon-buy').disabled = true; syncRm();
+      try { window.dispatchEvent(new Event('mon-noads')); } catch (e) {}
+    });
+  }
+  /* Title-screen "Remove Ads" button (DOM). pos = css text for placement. Hides once bought. */
+  function removeAdsButton(pos, parent) {
+    css();
+    var b = document.createElement('button');
+    b.className = 'mon-rm'; b.id = 'mon-rm-btn'; b.type = 'button'; b.textContent = 'REMOVE ADS';
+    b.style.cssText = pos || 'left:12px;bottom:12px';
+    b.addEventListener('click', function (e) { e.stopPropagation(); removeAdsSheet(); });
+    ['pointerdown', 'touchstart', 'mousedown'].forEach(function (ev) { b.addEventListener(ev, stop); });
+    (parent || document.body).appendChild(b); rmButtons.push(b); syncRm();
+    return b;
+  }
+  var lastShow = true;
+  function syncRm() { rmButtons.forEach(function (b) { b.classList.toggle('hide', noAds() || b.getAttribute('data-off') === '1'); }); }
+  function showRm(on) { on = !!on; if (on === lastShow) return; lastShow = on; rmButtons.forEach(function (b) { b.setAttribute('data-off', on ? '0' : '1'); }); syncRm(); }
+  return {
+    cfg: MONETIZE, rewarded: rewarded, interstitial: interstitial, next: next,
+    removeAdsSheet: removeAdsSheet, removeAdsButton: removeAdsButton, showRm: showRm, noAds: noAds,
+    isOpen: function () { return !!layer; },
+    stats: function () { return { plays: plays, granted: granted, shown: shown, noAds: noAds(), open: !!layer }; }
+  };
+})();
+
+</script>
 <title>Slice Drop</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -21,7 +177,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 .icon svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 /* ---------- start screen ---------- */
 #start{justify-content:space-between}
-#start .top{width:100%;display:flex;justify-content:flex-end;min-height:44px}
+#start .top{width:100%;display:flex;justify-content:space-between;align-items:center;min-height:44px}
+#rmBtn{width:auto;min-width:44px;padding:0 14px;font-size:13px;font-weight:800;letter-spacing:.06em;color:#fff;border:2px solid rgba(255,255,255,.35)}
 #start .logoWrap{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .pend{width:min(34vw,18vh,150px);height:min(34vw,18vh,150px);transform-origin:50% 4%;animation:swing 3.2s ease-in-out infinite;overflow:visible;margin-bottom:-4px}
 @keyframes swing{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(16deg)}}
@@ -102,7 +259,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
   </div>
 
   <div class="screen" id="start">
-    <div class="top"><button class="icon" id="sndBtn" aria-label="Sound"></button></div>
+    <div class="top"><button class="icon" id="rmBtn" aria-label="Remove ads">REMOVE ADS</button><button class="icon" id="sndBtn" aria-label="Sound"></button></div>
     <div class="logoWrap">
       <svg class="pend" viewBox="0 0 100 100"><circle cx="50" cy="4" r="4" fill="#cfd8e8" stroke="#6c7a92" stroke-width="1.5"/><path d="M50 6 Q52 32 50 62" stroke="#e8b878" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M50 6 Q52 32 50 62" stroke="#a9753a" stroke-width="1" fill="none" stroke-dasharray="3 3"/><defs><radialGradient id="bg1" cx="35%" cy="30%"><stop offset="0" stop-color="#fff2c9"/><stop offset=".35" stop-color="#ff9a3d"/><stop offset="1" stop-color="#d4421a"/></radialGradient></defs><circle cx="50" cy="76" r="15" fill="url(#bg1)" stroke="#5a1b0a" stroke-width="2.5"/></svg>
       <div class="logo"><span class="l1">SLICE</span><span class="l2">DROP</span><i class="shine"></i></div>
@@ -453,6 +610,7 @@ const SDCore = (function (M) {
     $('progTxt').innerHTML = '<span>★ <b>' + totalStars() + '</b>/' + (N * 3) + '</span><span>Levels <b>' + done + '</b>/' + N + '</span>';
     $('sndBtn').innerHTML = soundOn ? '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="#fff"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="#fff"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
     $('sndBtn').setAttribute('aria-pressed', String(soundOn));
+    $('rmBtn').style.display = MON.noAds() ? 'none' : '';
   }
   function buildGrid() {
     let h = '';
@@ -563,19 +721,19 @@ const SDCore = (function (M) {
   on('sndBtn', () => { soundOn = !soundOn; try { store().setItem(SKEY, soundOn ? '1' : '0'); } catch (e) {} refreshStart(); sfx.click(); });
   on('hBack', () => { sfx.click(); show('levels'); });
   on('hRetry', () => { sfx.click(); startLevel(li); });
-  on('wNext', () => { sfx.click(); if (li >= N - 1) show('levels'); else startLevel(li + 1); });
-  on('wRetry', () => startLevel(li));
-  on('wLevels', () => show('levels'));
-  on('fRetry', () => startLevel(li));
-  on('fLevels', () => show('levels'));
+  on('wNext', () => { sfx.click(); MON.next(() => { if (li >= N - 1) show('levels'); else startLevel(li + 1); }); });
+  on('wRetry', () => MON.next(() => startLevel(li)));
+  on('wLevels', () => MON.next(() => show('levels')));
+  on('fRetry', () => MON.next(() => startLevel(li)));
+  on('fLevels', () => MON.next(() => show('levels')));
   on('fAd', () => {
-    $('fail').classList.remove('on'); $('ad').classList.add('on'); $('adClose').disabled = true; let n = 3; $('adClose').textContent = 'Wait ' + n + '…';
-    clearInterval(adTimer); adTimer = setInterval(() => { n--; if (n > 0) $('adClose').textContent = 'Wait ' + n + '…'; else { clearInterval(adTimer); $('adClose').disabled = false; $('adClose').textContent = 'Close & skip level'; } }, 1000);
+    MON.rewarded(() => {
+      prog.unlocked = Math.max(prog.unlocked, Math.min(N - 1, li + 1)); saveProg(); $('fail').classList.remove('on');
+      if (li >= N - 1) show('levels'); else startLevel(li + 1);
+    }, 'skip this level');
   });
-  on('adClose', () => {
-    prog.unlocked = Math.max(prog.unlocked, Math.min(N - 1, li + 1)); saveProg(); $('ad').classList.remove('on');
-    if (li >= N - 1) show('levels'); else startLevel(li + 1);
-  });
+  on('rmBtn', () => { sfx.click(); MON.removeAdsSheet(); });
+  window.addEventListener('mon-noads', () => { $('rmBtn').style.display = 'none'; });
 
   // ---------- drawing ----------
   function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
