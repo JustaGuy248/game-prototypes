@@ -616,7 +616,7 @@ function update(now) {
   if (state.phase === 'playing') {
     Engine.update(engine, dt * 1000);
     
-    if (!state.dragStart) {
+    if (!state.dragStart && state.flicks > 0) {
       state.tidePercent += state.tideSpeed * dt;
       state.tidePercent = Math.min(100, state.tidePercent);
       document.getElementById('tide-level').textContent = state.tidePercent.toFixed(1);
