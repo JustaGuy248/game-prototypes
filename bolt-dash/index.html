@@ -59,9 +59,16 @@
     const HARD_PLATFORM_Y_VARIATION = 60;
     
     // ============= AUDIO SYNTH =============
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    let audioCtx = null;
+    function ensureAudio() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') { const r = audioCtx.resume(); if (r && r.catch) r.catch(() => {}); }
+      } catch (e) { audioCtx = null; }
+    }
     
     function playSound(type) {
+      if (!audioCtx || !state.sound) return;
       try {
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
@@ -119,6 +126,16 @@
             gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
             osc.start(now);
             osc.stop(now + 0.4);
+            break;
+          case 'milestone':
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.setValueAtTime(660, now + 0.08);
+            osc.frequency.setValueAtTime(880, now + 0.16);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+            osc.start(now);
+            osc.stop(now + 0.28);
             break;
           case 'hit':
             osc.type = 'square';
@@ -241,7 +258,22 @@
       splashParticles: 0,
       touchStartY: 0,
       touchStartTime: 0,
+      originX: 0,
+      runBest: 0,
+      bestPassed: false,
+      msHit: {},
+      toastText: '',
+      toastT: 0,
+      deadAt: 0,
+      sound: localStorage.getItem('bolt-dash-sound') !== '0',
+      jumped: false,
+      flash: 0,
+      flashColor: '255,255,255',
+      trail: [],
+      prevHadObstacle: false,
     };
+    const MILESTONES = [250, 500, 1000];
+    function showToast(text) { state.toastText = text; state.toastT = 2; }
     
     // ============= ROBOT DRAWING =============
     function drawRobot(x, y, blink) {
@@ -355,11 +387,16 @@
         state.bolts.push({ x: x + w / 2, y: targetY - 40, collected: false });
       }
       
-      // Add obstacle based on difficulty (no obstacles in first 15s)
-      if (Math.random() < diff.obstacleChance) {
+      // Add obstacle based on difficulty (no obstacles in first 15s).
+      // Fairness: never two obstacle platforms in a row, and sit the obstacle a bit past the middle
+      // so there is runway after landing.
+      if (!state.prevHadObstacle && Math.random() < diff.obstacleChance) {
         const type = Math.random() < 0.5 ? 'crate' : 'spike';
         const size = type === 'crate' ? 20 : 16;
-        state.obstacles.push({ x: x + w / 2 - size / 2, y: targetY - size, w: size, h: size, type });
+        state.obstacles.push({ x: x + w * 0.58 - size / 2, y: targetY - size, w: size, h: size, type });
+        state.prevHadObstacle = true;
+      } else {
+        state.prevHadObstacle = false;
       }
     }
     
@@ -369,6 +406,9 @@
       state.bolts = [];
       state.lastPlatformX = 0;
       state.playTime = 0;
+      state.prevHadObstacle = false;
+      state.trail = [];
+      state.flash = 0;
       
       // Start with easy difficulty
       const diff = getDifficulty(0);
@@ -381,6 +421,11 @@
       }
       
       state.player.x = state.platforms[0].x + state.platforms[0].w / 2;
+      state.originX = state.player.x;
+      state.runBest = state.best;
+      state.bestPassed = false;
+      state.msHit = {};
+      state.toastT = 0;
       state.player.y = state.platforms[0].y - PLAYER_RADIUS - 10;
       state.player.vx = 0;
       state.player.vy = 0;
@@ -401,16 +446,49 @@
     // ============= INPUT =============
     let tapTime = 0;
     
+    function inRect(r, x, y) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+    function menuLayout() {
+      const pw = Math.min(280, W - 120);
+      return {
+        play: { x: (W - pw) / 2, y: Math.round(H * 0.5 - 24), w: pw, h: 68 },
+        snd: { x: W - 16 - 132, y: H - 16 - 44, w: 132, h: 44 },
+      };
+    }
+    function deadLayout() {
+      const pw = Math.min(340, W - 40), ph = 250;
+      const px = (W - pw) / 2, py = (H - ph) / 2;
+      const by = py + ph - 48 - 18;
+      return { px, py, pw, ph, retry: { x: W / 2 - 131, y: by, w: 150, h: 48 }, menu: { x: W / 2 + 31, y: by, w: 100, h: 48 } };
+    }
+    
     function handleTap(e) {
       e.preventDefault();
+      ensureAudio();
+      const cx = e.clientX, cy = e.clientY;
       
       if (state.phase === 'ready') {
-        state.phase = 'playing';
-        initGame();
+        const L = menuLayout();
+        if (cx !== undefined && inRect(L.snd, cx, cy)) {
+          state.sound = !state.sound;
+          localStorage.setItem('bolt-dash-sound', state.sound ? '1' : '0');
+          playSound('jump');
+        } else if (cx === undefined || inRect(L.play, cx, cy)) {
+          state.phase = 'playing';
+          initGame();
+          playSound('jump');
+        }
         return;
       }
       
       if (state.phase === 'dead') {
+        if (performance.now() - state.deadAt < 400) return; // ignore panic taps right after dying
+        const D = deadLayout();
+        if (cx !== undefined && inRect(D.menu, cx, cy)) {
+          state.phase = 'ready';
+          state.platforms = []; state.obstacles = []; state.bolts = []; particles.length = 0;
+          state.shakeX = 0; state.shakeY = 0; state.shakeIntensity = 0;
+          return;
+        }
         state.phase = 'playing';
         initGame();
         return;
@@ -446,7 +524,11 @@
           state.player.vy = JUMP_VELOCITY;
           state.player.onGround = false;
           state.player.hasDoubleJump = true;
+          state.jumped = true;
           playSound('jump');
+          for (let i = 0; i < 4; i++) {
+            addParticle(state.player.x, state.player.y + PLAYER_RADIUS, (Math.random() - 0.5) * 120, -40 - Math.random() * 120, '#FFE066', 3, 0.35);
+          }
           
           // Jump particles
           for (let i = 0; i < 6; i++) {
@@ -466,6 +548,7 @@
     
     function handleTouchStart(e) {
       e.preventDefault();
+      ensureAudio();
       state.touchStartY = e.touches[0].clientY;
       state.touchStartTime = Date.now();
     }
@@ -481,9 +564,8 @@
         state.player.vy = SLAM_VELOCITY;
         state.player.isSlamming = true;
         playSound('slam');
-      } else {
-        handleTap(e);
       }
+      // plain taps are already handled by pointerdown
     }
     
     canvas.addEventListener('pointerdown', handleTap);
@@ -491,20 +573,24 @@
     canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
     
     // ============= PHYSICS & UPDATE =============
-    function update(dt) {
-      if (state.phase !== 'playing') return;
-      
-      // Update shake
+    function updateFx(dt) {
       if (state.shakeIntensity > 0) {
         state.shakeX = (Math.random() - 0.5) * state.shakeIntensity;
         state.shakeY = (Math.random() - 0.5) * state.shakeIntensity;
-        state.shakeIntensity *= 0.9;
+        state.shakeIntensity *= Math.pow(0.9, dt * 60);
         if (state.shakeIntensity < 0.1) {
           state.shakeIntensity = 0;
           state.shakeX = 0;
           state.shakeY = 0;
         }
       }
+      if (state.flash > 0) state.flash = Math.max(0, state.flash - dt * 2.5);
+      updateParticles(dt);
+    }
+    
+    function update(dt) {
+      updateFx(dt);
+      if (state.phase !== 'playing') return;
       
       // Update combo timer
       if (state.comboTimer > 0) {
@@ -525,7 +611,27 @@
       state.distance += state.runSpeed * dt;
       state.camera.x = state.distance;
       
+      // Distance milestones + passing your best
+      for (const ms of MILESTONES) {
+        if (!state.msHit[ms] && state.distance >= ms) {
+          state.msHit[ms] = true;
+          showToast(ms + 'm!');
+          playSound('milestone');
+        }
+      }
+      if (state.runBest > 0 && !state.bestPassed && state.distance > state.runBest) {
+        state.bestPassed = true;
+        showToast('NEW BEST!');
+        playSound('doubleJump');
+      }
+      if (state.toastT > 0) state.toastT -= dt;
+      
+      // Trail
+      state.trail.push({ x: state.player.x, y: state.player.y });
+      if (state.trail.length > 9) state.trail.shift();
+      
       // Check ground collision
+      const wasOnGround = state.player.onGround;
       state.player.onGround = false;
       for (const plat of state.platforms) {
         if (state.player.x + PLAYER_RADIUS > plat.x &&
@@ -537,6 +643,16 @@
           state.player.vy = 0;
           state.player.onGround = true;
           state.player.hasDoubleJump = true;
+          
+          if (!wasOnGround) {
+            // Landing dust + a few sparks
+            for (let i = 0; i < 7; i++) {
+              addParticle(state.player.x + (Math.random() - 0.5) * 26, plat.y, (Math.random() - 0.5) * 140, -Math.random() * 60, '#EFE6D8', 3 + Math.random() * 2, 0.35);
+            }
+            for (let i = 0; i < 3; i++) {
+              addParticle(state.player.x, plat.y - 2, (Math.random() - 0.5) * 200, -80 - Math.random() * 80, '#FFE066', 2, 0.3);
+            }
+          }
           
           if (state.player.isSlamming) {
             state.player.isSlamming = false;
@@ -562,6 +678,10 @@
       // Check if fallen into water
       if (state.player.y > H + 50) {
         state.phase = 'dead';
+        state.deadAt = performance.now();
+        state.shakeIntensity = 22;
+        state.flash = 1;
+        state.flashColor = '255,255,255';
         playSound('splash');
         state.splashParticles = 1;
         
@@ -594,8 +714,11 @@
             state.player.y + PLAYER_RADIUS > obs.y &&
             state.player.y - PLAYER_RADIUS < obs.y + obs.h) {
           state.phase = 'dead';
+          state.deadAt = performance.now();
           playSound('hit');
-          state.shakeIntensity = 20;
+          state.shakeIntensity = 22;
+          state.flash = 1;
+          state.flashColor = '255,90,90';
           
           // Hit particles
           for (let i = 0; i < 15; i++) {
@@ -669,7 +792,9 @@
       // Generate new platforms with current difficulty
       const diff = getDifficulty(state.playTime);
       while (state.lastPlatformX < state.camera.x + W + 200) {
-        const gap = diff.gapMin + Math.random() * (diff.gapMax - diff.gapMin);
+        // Fair gaps: never wider than ~85% of what one plain jump covers at the current speed (even for a +60px step up)
+        const reach = (state.runSpeed + 12) * 0.44;
+        const gap = Math.min(diff.gapMin + Math.random() * (diff.gapMax - diff.gapMin), Math.max(diff.gapMin, reach));
         state.lastPlatformX += diff.platformWidth + gap;
         addPlatform(state.lastPlatformX, false, diff.platformWidth, diff.platformYVariation);
       }
@@ -679,7 +804,6 @@
       state.obstacles = state.obstacles.filter(o => o.x + o.w > state.camera.x - 200);
       state.bolts = state.bolts.filter(b => b.x > state.camera.x - 200);
       
-      updateParticles(dt);
     }
     
     // ============= RENDERING =============
@@ -728,6 +852,186 @@
         ctx.lineTo(plat.x + plat.w - 5, y);
         ctx.stroke();
       }
+    }
+    
+    function hill(scroll, base, amp, wl1, wl2, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, base);
+      for (let x = 0; x <= W + 12; x += 12) {
+        const wx = x + scroll;
+        const h = amp * (0.55 + 0.3 * Math.sin(wx / wl1) + 0.15 * Math.sin(wx / wl2 + 1.7));
+        ctx.lineTo(x, base - h);
+      }
+      ctx.lineTo(W, base);
+      ctx.closePath();
+      ctx.fill();
+    }
+    
+    function drawParallax(cx) {
+      // sun
+      ctx.fillStyle = 'rgba(255,244,200,0.9)';
+      ctx.beginPath();
+      ctx.arc(W * 0.8, 62, 26, 0, Math.PI * 2);
+      ctx.fill();
+      // clouds (slow layer, then a slightly faster one)
+      [[0.05, 1.0, 70, 0.7], [0.1, 0.7, 120, 0.55]].forEach(([f, s, y, a], li) => {
+        ctx.fillStyle = 'rgba(255,255,255,' + a + ')';
+        const span = 340;
+        for (let i = -1; i < Math.ceil(W / span) + 2; i++) {
+          const base = i * span - ((cx * f) % span);
+          const x = base + li * 130;
+          const yy = y + ((i * 37 + li * 11) % 5) * 7;
+          ctx.beginPath();
+          ctx.ellipse(x, yy, 46 * s, 14 * s, 0, 0, Math.PI * 2);
+          ctx.ellipse(x + 26 * s, yy - 9 * s, 30 * s, 13 * s, 0, 0, Math.PI * 2);
+          ctx.ellipse(x - 28 * s, yy - 5 * s, 26 * s, 11 * s, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      // hills: far -> near
+      const wb = H - 100;
+      hill(cx * 0.12, wb, 95, 140, 53, 'rgba(120,175,205,0.55)');
+      hill(cx * 0.25, wb, 62, 90, 37, 'rgba(84,150,170,0.65)');
+      hill(cx * 0.45, wb, 30, 55, 23, 'rgba(60,125,140,0.7)');
+    }
+    
+    function drawTrail() {
+      const spd = Math.max(0, Math.min(1, (state.runSpeed - 200) / 350));
+      const n = state.trail.length;
+      for (let i = 0; i < n - 1; i++) {
+        const k = i / n;
+        ctx.globalAlpha = k * (0.18 + 0.3 * spd);
+        ctx.fillStyle = '#9ED0F5';
+        ctx.beginPath();
+        ctx.arc(state.trail[i].x, state.trail[i].y, 5 + 13 * k, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (spd > 0.12 && state.phase === 'playing') {
+        ctx.strokeStyle = 'rgba(255,255,255,' + (0.25 + 0.35 * spd) + ')';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        const len = 24 + 70 * spd;
+        for (let j = -1; j <= 1; j++) {
+          const yy = state.player.y + j * 12;
+          ctx.beginPath();
+          ctx.moveTo(state.player.x - 26, yy);
+          ctx.lineTo(state.player.x - 26 - len * (j === 0 ? 1 : 0.7), yy);
+          ctx.stroke();
+        }
+      }
+    }
+    
+    function roundBtn(r, fill, label, font, textColor, stroke) {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(r.x, r.y, r.w, r.h, Math.min(24, r.h / 2)); else ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+      ctx.fillStyle = textColor || '#FFF';
+      ctx.font = font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 1);
+    }
+    
+    function drawMenu() {
+      const L = menuLayout();
+      const T = performance.now() / 1000;
+      ctx.fillStyle = 'rgba(8,24,48,0.32)';
+      ctx.fillRect(0, 0, W, H);
+      
+      // Logo: bobbing robot + wavy title + pulsing bolt
+      const ty = Math.max(46, H * 0.17);
+      ctx.save();
+      ctx.font = 'italic 900 50px system-ui, -apple-system, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      const word = 'BOLT DASH';
+      let total = 0;
+      for (const ch of word) total += ctx.measureText(ch).width;
+      let x = W / 2 - total / 2 + 24;
+      for (let i = 0; i < word.length; i++) {
+        const ch = word[i];
+        const w = ctx.measureText(ch).width;
+        const y = ty + Math.sin(T * 3 + i * 0.55) * 4;
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#12304F';
+        ctx.lineJoin = 'round';
+        ctx.strokeText(ch, x, y);
+        ctx.fillStyle = i < 4 ? '#FFD84A' : '#FFFFFF';
+        ctx.fillText(ch, x, y);
+        x += w;
+      }
+      ctx.restore();
+      // robot beside the title
+      drawRobot(W / 2 - total / 2 - 18, ty + 2 + Math.sin(T * 3.4) * 5, Math.floor(T * 5) % 12 === 0);
+      // lightning bolt after the title, pulsing
+      ctx.save();
+      ctx.translate(W / 2 + total / 2 + 40, ty);
+      const s = 1 + Math.sin(T * 5) * 0.12;
+      ctx.scale(s, s);
+      ctx.fillStyle = '#FFD700';
+      ctx.strokeStyle = '#12304F';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-6, -22); ctx.lineTo(8, -22); ctx.lineTo(1, -4); ctx.lineTo(12, -4); ctx.lineTo(-8, 24); ctx.lineTo(-2, 4); ctx.lineTo(-13, 4);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+      
+      // PLAY
+      const pulse = 1 + Math.sin(T * 3.2) * 0.025;
+      ctx.save();
+      ctx.translate(L.play.x + L.play.w / 2, L.play.y + L.play.h / 2);
+      ctx.scale(pulse, pulse);
+      ctx.translate(-(L.play.x + L.play.w / 2), -(L.play.y + L.play.h / 2));
+      roundBtn(L.play, '#2E9E5B', 'PLAY', 'bold 34px system-ui', '#FFF', '#BFF2D3');
+      ctx.restore();
+      
+      // Best + bolts
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFE066';
+      ctx.font = 'bold 20px system-ui';
+      ctx.fillText('Best: ' + state.best + 'm   ⚡ ' + state.totalBolts, W / 2, L.play.y + L.play.h + 24);
+      // How-to
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.font = '600 15px system-ui';
+      ctx.fillText('Tap to jump · tap twice in the air to double jump · swipe down to slam', W / 2, L.play.y + L.play.h + 52);
+      // Sound toggle
+      roundBtn(L.snd, state.sound ? 'rgba(46,158,91,0.85)' : 'rgba(40,60,90,0.75)', state.sound ? 'SOUND: ON' : 'SOUND: OFF', 'bold 15px system-ui', '#FFF', 'rgba(255,255,255,0.6)');
+    }
+    
+    function drawBestMarker() {
+      if (state.phase === 'ready' || !(state.runBest > 0)) return;
+      const x = state.originX + state.runBest;
+      if (x < state.camera.x - 80 || x > state.camera.x + W + 80) return;
+      const top = H - 250, bottom = H - 100;
+      ctx.save();
+      ctx.strokeStyle = state.bestPassed ? 'rgba(255,255,255,0.5)' : '#FFD700';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = state.bestPassed ? 'rgba(255,255,255,0.5)' : '#FFD700';
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x + 46, top + 11);
+      ctx.lineTo(x, top + 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#5A4433';
+      ctx.font = 'bold 12px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('BEST ' + state.runBest + 'm', x, top - 4);
+      ctx.restore();
     }
     
     function drawObstacle(obs) {
@@ -817,6 +1121,11 @@
     function drawUI() {
       const pad = 20;
       
+      if (state.phase === 'ready') {
+        drawMenu();
+        return;
+      }
+      
       // Distance
       ctx.fillStyle = '#FFF';
       ctx.font = 'bold 32px system-ui';
@@ -842,60 +1151,81 @@
         ctx.fillText('COMBO x' + state.combo, W / 2, 80);
       }
       
-      // Instructions
-      if (state.phase === 'ready') {
-        ctx.fillStyle = 'rgba(0,0,0,0.5)';
-        ctx.fillRect(0, 0, W, H);
-        
-        ctx.fillStyle = '#FFF';
-        ctx.font = 'bold 48px system-ui';
+      // First-jump hint
+      if (state.phase === 'playing' && !state.jumped) {
+        ctx.save();
+        ctx.globalAlpha = 0.65 + 0.35 * Math.sin(performance.now() / 180);
+        ctx.font = 'bold 30px system-ui';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('BOLT DASH', W / 2, H / 2 - 80);
-        
-        ctx.font = '20px system-ui';
-        ctx.fillText('TAP to jump', W / 2, H / 2);
-        ctx.fillText('DOUBLE TAP for double jump', W / 2, H / 2 + 30);
-        ctx.fillText('SWIPE DOWN to slam', W / 2, H / 2 + 60);
-        ctx.fillText('Collect bolts & avoid obstacles!', W / 2, H / 2 + 100);
-        
-        ctx.font = 'bold 24px system-ui';
-        ctx.fillText('TAP TO START', W / 2, H / 2 + 160);
-        
-        ctx.font = '16px system-ui';
-        ctx.fillStyle = 'rgba(255,255,255,0.7)';
-        ctx.fillText('Total Bolts: ' + state.totalBolts, W / 2, H - 40);
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = 'rgba(18,48,79,0.8)';
+        ctx.strokeText('Tap to jump', W / 2, H * 0.34);
+        ctx.fillStyle = '#FFF';
+        ctx.fillText('Tap to jump', W / 2, H * 0.34);
+        ctx.restore();
+      }
+      
+      // Milestone toast
+      if (state.phase === 'playing' && state.toastT > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, state.toastT * 2);
+        ctx.font = 'bold 26px system-ui';
+        const tw = ctx.measureText(state.toastText).width + 40;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(W / 2 - tw / 2, 22, tw, 40, 20); else ctx.rect(W / 2 - tw / 2, 22, tw, 40);
+        ctx.fill();
+        ctx.fillStyle = '#FFD700';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(state.toastText, W / 2, 43);
+        ctx.restore();
+      }
+      
+      // Death flash
+      if (state.flash > 0) {
+        ctx.fillStyle = 'rgba(' + state.flashColor + ',' + (0.6 * state.flash) + ')';
+        ctx.fillRect(0, 0, W, H);
       }
       
       if (state.phase === 'dead') {
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.fillRect(0, 0, W, H);
         
-        ctx.fillStyle = '#FFF';
-        ctx.font = 'bold 48px system-ui';
+        const D = deadLayout();
+        ctx.fillStyle = 'rgba(14,24,44,0.94)';
+        ctx.strokeStyle = 'rgba(255,215,0,0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(D.px, D.py, D.pw, D.ph, 20); else ctx.rect(D.px, D.py, D.pw, D.ph);
+        ctx.fill();
+        ctx.stroke();
+        
+        const dist = Math.floor(state.distance);
+        const isBest = dist > 0 && dist >= state.best;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('GAME OVER', W / 2, H / 2 - 60);
-        
-        ctx.font = '28px system-ui';
-        ctx.fillText('Distance: ' + Math.floor(state.distance) + 'm', W / 2, H / 2);
-        ctx.fillStyle = '#FFD700';
-        ctx.fillText('Bolts: ' + state.boltsCollected, W / 2, H / 2 + 40);
-        
         ctx.fillStyle = '#FFF';
-        if (Math.floor(state.distance) >= state.best) {
-          ctx.font = 'bold 24px system-ui';
+        ctx.font = 'bold 26px system-ui';
+        ctx.fillText('GAME OVER', W / 2, D.py + 32);
+        ctx.font = 'bold 46px system-ui';
+        ctx.fillText(dist + 'm', W / 2, D.py + 82);
+        if (isBest) {
+          ctx.font = 'bold 20px system-ui';
           ctx.fillStyle = '#4CAF50';
-          ctx.fillText('NEW BEST!', W / 2, H / 2 + 80);
+          ctx.fillText('NEW BEST!', W / 2, D.py + 120);
         } else {
           ctx.font = '20px system-ui';
-          ctx.fillStyle = 'rgba(255,255,255,0.7)';
-          ctx.fillText('Best: ' + state.best + 'm', W / 2, H / 2 + 80);
+          ctx.fillStyle = 'rgba(255,255,255,0.75)';
+          ctx.fillText('Best: ' + state.best + 'm', W / 2, D.py + 120);
         }
+        ctx.font = 'bold 18px system-ui';
+        ctx.fillStyle = '#FFD700';
+        ctx.fillText('⚡ ' + state.boltsCollected, W / 2, D.py + 150);
         
-        ctx.fillStyle = '#FFF';
-        ctx.font = 'bold 24px system-ui';
-        ctx.fillText('TAP TO RESTART', W / 2, H / 2 + 140);
+        roundBtn(D.retry, '#2E9E5B', 'RETRY', 'bold 24px system-ui', '#FFF');
+        roundBtn(D.menu, '#3A4A6B', 'MENU', 'bold 20px system-ui', '#FFF');
       }
     }
     
@@ -911,15 +1241,22 @@
       ctx.save();
       ctx.translate(state.shakeX, state.shakeY);
       
+      // Parallax layers (screen space, scroll slower than the world)
+      const inMenu = state.phase === 'ready';
+      drawParallax(inMenu ? performance.now() * 0.06 : state.camera.x);
+      
       // Camera transform
       ctx.save();
-      ctx.translate(-state.camera.x, 0);
+      ctx.translate(-(inMenu ? 0 : state.camera.x), 0);
       
       // Draw water
       drawWater();
       
       // Draw platforms
       state.platforms.forEach(drawPlatform);
+      
+      // Best-distance marker
+      drawBestMarker();
       
       // Draw obstacles
       state.obstacles.forEach(drawObstacle);
@@ -928,8 +1265,11 @@
       state.bolts.forEach(drawBolt);
       
       // Draw player
-      const blink = Math.floor(Date.now() / 200) % 20 === 0;
-      drawRobot(state.player.x, state.player.y, blink);
+      if (!inMenu) {
+        drawTrail();
+        const blink = Math.floor(Date.now() / 200) % 20 === 0;
+        drawRobot(state.player.x, state.player.y, blink);
+      }
       
       // Draw particles
       drawParticles();
