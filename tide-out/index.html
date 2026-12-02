@@ -63,27 +63,27 @@
     }
     #menu.hidden { display: none; }
     .menu-title {
-      font-size: 48px;
-      font-weight: 700;
+      font-size: 30px;
+      font-weight: 800;
       color: #3ed2c4;
-      margin-bottom: 20px;
+      margin-bottom: 0;
       text-shadow: 3px 3px 6px rgba(0,0,0,0.6);
     }
     .level-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
-      max-width: 600px;
-      padding: 20px;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      max-width: 640px;
+      padding: 6px 12px;
     }
     .level-btn {
-      width: 100px;
-      height: 100px;
+      width: 84px;
+      height: 68px;
       background: rgba(62, 210, 196, 0.2);
       border: 3px solid #3ed2c4;
       border-radius: 12px;
       color: white;
-      font-size: 24px;
+      font-size: 22px;
       font-weight: 700;
       cursor: pointer;
       pointer-events: all;
@@ -105,9 +105,80 @@
       cursor: not-allowed;
     }
     .stars {
-      font-size: 14px;
+      font-size: 12px;
       color: #ffd700;
+      min-height: 14px;
     }
+    #title {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 50% 130%, #23607a 0%, #16293b 55%, #101a28 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 8px 16px;
+      overflow: hidden;
+      z-index: 5;
+    }
+    #title.hidden { display: none; }
+    #title::after {
+      content: '';
+      position: absolute;
+      left: -10%; right: -10%; bottom: -6px; height: 34px;
+      background: repeating-linear-gradient(90deg, rgba(62,210,196,0.28) 0 40px, rgba(62,210,196,0.12) 40px 80px);
+      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+      animation: slide 5s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes slide { to { transform: translateX(-80px); } }
+    @keyframes bob { 50% { transform: translateY(-7px); } }
+    @keyframes pulse { 50% { transform: scale(1.04); } }
+    .logo { display: flex; align-items: center; gap: 4px; font-size: 52px; font-weight: 900; line-height: 1; letter-spacing: 2px; }
+    .logo .w { display: inline-block; animation: bob 2.2s ease-in-out infinite; text-shadow: 3px 3px 0 #0b2a38; }
+    .logo .t { color: #3ed2c4; }
+    .logo .o { color: #fff; }
+    .logo .gap { width: 14px; }
+    .logo .botface {
+      width: 46px; height: 46px; border-radius: 50%; margin-right: 12px;
+      background: radial-gradient(circle at 35% 30%, #a2f6ee, #3ed2c4 60%, #1b8f86);
+      box-shadow: 0 3px 0 #0b2a38;
+      position: relative;
+      animation: bob 1.5s ease-in-out infinite;
+    }
+    .logo .botface::before, .logo .botface::after {
+      content: ''; position: absolute; top: 17px; width: 6px; height: 6px; background: #0b2a38; border-radius: 50%;
+    }
+    .logo .botface::before { left: 12px; }
+    .logo .botface::after { right: 12px; }
+    #title button, #menu button.sec {
+      font-family: inherit; cursor: pointer; pointer-events: all; border: 0; color: #06222a;
+    }
+    .playbtn {
+      min-width: 260px; height: 68px; border-radius: 20px;
+      font-size: 32px; font-weight: 900; letter-spacing: 3px;
+      background: linear-gradient(#7af3e6, #2fb7a9);
+      box-shadow: 0 5px 0 #1a7f75;
+      animation: pulse 1.8s ease-in-out infinite;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05;
+    }
+    .playbtn small { font-size: 13px; font-weight: 700; letter-spacing: 1px; opacity: 0.75; }
+    .trow { display: flex; gap: 12px; }
+    button.sec {
+      min-width: 132px; height: 48px; border-radius: 14px; font-size: 15px; font-weight: 800; letter-spacing: 1px;
+      background: #e6f4f6; box-shadow: 0 3px 0 #8fb3b8;
+    }
+    button.sec.off { background: #5a6b7a; color: #dfe9ee; box-shadow: 0 3px 0 #3a4854; }
+    #progress { color: #ffd34d; font-size: 17px; font-weight: 800; }
+    .howto { color: rgba(255,255,255,0.85); font-size: 14px; font-weight: 600; text-align: center; max-width: 560px; line-height: 1.3; }
+    #menu-btn {
+      position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+      height: 44px; min-width: 96px; border-radius: 12px; border: 0; font-weight: 800; font-size: 14px;
+      background: rgba(255,255,255,0.88); color: #0b2a38; cursor: pointer; pointer-events: all; z-index: 3;
+    }
+    #menu-btn.hidden { display: none; }
+    #menu { z-index: 4; gap: 10px; }
   </style>
 </head>
 <body>
@@ -122,9 +193,18 @@
     </div>
   </div>
   <div id="message" class="ui"></div>
-  <div id="menu">
-    <div class="menu-title">TIDE OUT</div>
+  <button id="menu-btn" class="hidden">☰ MENU</button>
+  <div id="title">
+    <div class="logo"><div class="botface"></div><span class="w t" style="animation-delay:0s">T</span><span class="w t" style="animation-delay:.15s">I</span><span class="w t" style="animation-delay:.3s">D</span><span class="w t" style="animation-delay:.45s">E</span><span class="gap"></span><span class="w o" style="animation-delay:.6s">O</span><span class="w o" style="animation-delay:.75s">U</span><span class="w o" style="animation-delay:.9s">T</span></div>
+    <button id="play-btn" class="playbtn">PLAY<small id="play-sub">Level 1</small></button>
+    <div class="trow"><button id="levels-btn" class="sec">LEVELS</button><button id="snd-btn" class="sec">SOUND: ON</button></div>
+    <div id="progress">Level 1 of 12 · ⭐ 0/36</div>
+    <div class="howto">Pull back on the bot and let go to flick it. Knock every crate and bot into the tide before the water rises.</div>
+  </div>
+  <div id="menu" class="hidden">
+    <div class="menu-title">SELECT LEVEL</div>
     <div class="level-grid" id="level-grid"></div>
+    <button id="back-btn" class="sec">← BACK</button>
   </div>
 
   <script>
@@ -165,13 +245,22 @@ window.state = {
   levelStars: JSON.parse(localStorage.getItem('tide-out-stars') || '{}'),
   unlockedLevel: parseInt(localStorage.getItem('tide-out-unlocked') || '1'),
   scaleX: 1,
-  scaleY: 1
+  scaleY: 1,
+  sound: localStorage.getItem('tide-out-sound') !== '0'
 };
 const state = window.state;
 
 // Audio synth
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let audioCtx = null;
+function ensureAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') { const r = audioCtx.resume(); if (r && r.catch) r.catch(() => {}); }
+  } catch (e) { audioCtx = null; }
+}
+document.addEventListener('pointerdown', ensureAudio, { capture: true });
 function playSound(freq, duration = 0.1, type = 'sine') {
+  if (!audioCtx || state.sound === false) return;
   try {
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -191,7 +280,7 @@ const LEVELS = [
   {
     name: "First Push",
     player: { x: 100, y: 250 },
-    crates: [{ x: 500, y: 250 }],
+    crates: [{ x: 500, y: 281 }],
     enemies: [],
     platforms: [{ x: 422, y: 310, w: 700, h: 20 }],
     tideSpeed: 0.4,
@@ -200,7 +289,7 @@ const LEVELS = [
   {
     name: "Double Trouble",
     player: { x: 100, y: 200 },
-    crates: [{ x: 400, y: 200 }, { x: 500, y: 200 }],
+    crates: [{ x: 400, y: 251 }, { x: 500, y: 251 }],
     enemies: [],
     platforms: [{ x: 422, y: 280, w: 700, h: 20 }],
     tideSpeed: 0.5,
@@ -210,7 +299,7 @@ const LEVELS = [
     name: "Enemy Bot",
     player: { x: 100, y: 250 },
     crates: [],
-    enemies: [{ x: 500, y: 250 }],
+    enemies: [{ x: 500, y: 283 }],
     platforms: [{ x: 422, y: 310, w: 700, h: 20 }],
     tideSpeed: 0.45,
     stars: { gold: 1, silver: 2, bronze: 3 }
@@ -218,8 +307,8 @@ const LEVELS = [
   {
     name: "High and Low",
     player: { x: 100, y: 150 },
-    crates: [{ x: 350, y: 150 }],
-    enemies: [{ x: 650, y: 250 }],
+    crates: [{ x: 350, y: 171 }],
+    enemies: [{ x: 650, y: 273 }],
     platforms: [
       { x: 250, y: 200, w: 350, h: 20 },
       { x: 600, y: 300, w: 350, h: 20 }
@@ -230,8 +319,8 @@ const LEVELS = [
   {
     name: "Staircase",
     player: { x: 80, y: 150 },
-    crates: [{ x: 250, y: 150 }, { x: 450, y: 210 }],
-    enemies: [{ x: 650, y: 260 }],
+    crates: [{ x: 250, y: 171 }, { x: 450, y: 231 }],
+    enemies: [{ x: 650, y: 283 }],
     platforms: [
       { x: 180, y: 200, w: 250, h: 20 },
       { x: 380, y: 260, w: 250, h: 20 },
@@ -244,11 +333,11 @@ const LEVELS = [
     name: "Cluster",
     player: { x: 100, y: 200 },
     crates: [
-      { x: 400, y: 200 },
-      { x: 460, y: 200 },
-      { x: 520, y: 200 }
+      { x: 400, y: 251 },
+      { x: 460, y: 251 },
+      { x: 520, y: 251 }
     ],
-    enemies: [{ x: 650, y: 260 }],
+    enemies: [{ x: 650, y: 253 }],
     platforms: [{ x: 422, y: 280, w: 700, h: 20 }],
     tideSpeed: 0.6,
     stars: { gold: 2, silver: 4, bronze: 5 }
@@ -256,8 +345,8 @@ const LEVELS = [
   {
     name: "Split Level",
     player: { x: 100, y: 130 },
-    crates: [{ x: 280, y: 130 }],
-    enemies: [{ x: 500, y: 240 }, { x: 600, y: 240 }],
+    crates: [{ x: 280, y: 151 }],
+    enemies: [{ x: 500, y: 263 }, { x: 600, y: 263 }],
     platforms: [
       { x: 220, y: 180, w: 300, h: 20 },
       { x: 550, y: 290, w: 300, h: 20 }
@@ -269,12 +358,12 @@ const LEVELS = [
     name: "Domino",
     player: { x: 80, y: 180 },
     crates: [
-      { x: 230, y: 180 },
-      { x: 320, y: 180 },
-      { x: 410, y: 180 },
-      { x: 500, y: 180 }
+      { x: 230, y: 201 },
+      { x: 320, y: 201 },
+      { x: 410, y: 201 },
+      { x: 500, y: 201 }
     ],
-    enemies: [{ x: 600, y: 180 }],
+    enemies: [{ x: 600, y: 203 }],
     platforms: [{ x: 380, y: 230, w: 600, h: 20 }],
     tideSpeed: 0.65,
     stars: { gold: 1, silver: 2, bronze: 3 }
@@ -282,8 +371,8 @@ const LEVELS = [
   {
     name: "Canyon",
     player: { x: 80, y: 150 },
-    crates: [{ x: 400, y: 270 }],
-    enemies: [{ x: 280, y: 150 }, { x: 720, y: 150 }],
+    crates: [{ x: 400, y: 291 }],
+    enemies: [{ x: 200, y: 173 }, { x: 720, y: 173 }],
     platforms: [
       { x: 150, y: 200, w: 200, h: 20 },
       { x: 400, y: 320, w: 200, h: 20 },
@@ -296,11 +385,11 @@ const LEVELS = [
     name: "Tower",
     player: { x: 100, y: 120 },
     crates: [
-      { x: 380, y: 200 },
-      { x: 380, y: 170 },
-      { x: 430, y: 200 }
+      { x: 380, y: 221 },
+      { x: 380, y: 184 },
+      { x: 430, y: 221 }
     ],
-    enemies: [{ x: 500, y: 120 }, { x: 600, y: 270 }],
+    enemies: [{ x: 500, y: 223 }, { x: 600, y: 293 }],
     platforms: [
       { x: 220, y: 170, w: 250, h: 20 },
       { x: 420, y: 250, w: 250, h: 20 },
@@ -313,11 +402,11 @@ const LEVELS = [
     name: "Gauntlet",
     player: { x: 80, y: 120 },
     crates: [
-      { x: 220, y: 120 },
-      { x: 420, y: 190 },
-      { x: 620, y: 260 }
+      { x: 220, y: 141 },
+      { x: 420, y: 211 },
+      { x: 620, y: 281 }
     ],
-    enemies: [{ x: 320, y: 120 }, { x: 520, y: 190 }, { x: 720, y: 260 }],
+    enemies: [{ x: 320, y: 213 }, { x: 520, y: 283 }, { x: 683, y: 283 }],
     platforms: [
       { x: 180, y: 170, w: 250, h: 20 },
       { x: 380, y: 240, w: 250, h: 20 },
@@ -330,12 +419,12 @@ const LEVELS = [
     name: "Final Wave",
     player: { x: 80, y: 120 },
     crates: [
-      { x: 260, y: 120 },
-      { x: 340, y: 190 },
-      { x: 500, y: 190 },
-      { x: 620, y: 260 }
+      { x: 260, y: 141 },
+      { x: 340, y: 211 },
+      { x: 500, y: 211 },
+      { x: 620, y: 281 }
     ],
-    enemies: [{ x: 380, y: 120 }, { x: 580, y: 190 }, { x: 720, y: 260 }],
+    enemies: [{ x: 380, y: 213 }, { x: 580, y: 283 }, { x: 720, y: 283 }],
     platforms: [
       { x: 200, y: 170, w: 280, h: 20 },
       { x: 420, y: 240, w: 300, h: 20 },
@@ -374,6 +463,7 @@ function screenToGame(x, y) {
 
 // Start level
 function startLevel(levelIndex) {
+  document.getElementById('hud').style.visibility = '';
   const level = LEVELS[levelIndex];
   state.phase = 'playing';
   state.currentLevel = levelIndex;
@@ -398,7 +488,18 @@ function startLevel(levelIndex) {
   });
   
   // Player
-  state.playerBody = Bodies.circle(level.player.x, level.player.y, 18, {
+  // Spawn the player standing on a platform (snap to the nearest one below, else the left end of the leftmost)
+  let spawnX = level.player.x, spawnY = level.player.y;
+  {
+    const under = level.platforms.filter(p => Math.abs(spawnX - p.x) <= p.w/2 - 10 && p.y >= spawnY - 5)
+      .sort((p1, p2) => p1.y - p2.y)[0];
+    const pf = under || level.platforms.slice().sort((p1, p2) => (p1.x - p1.w/2) - (p2.x - p2.w/2))[0];
+    if (pf) {
+      if (!under) spawnX = pf.x - pf.w/2 + 30;
+      spawnY = pf.y - pf.h/2 - 19;
+    }
+  }
+  state.playerBody = Bodies.circle(spawnX, spawnY, 18, {
     restitution: 0.6,
     friction: 0.3,
     density: 0.01
@@ -434,12 +535,32 @@ function startLevel(levelIndex) {
   document.getElementById('flicks').textContent = '0';
   document.getElementById('tide-level').textContent = '0.0';
   document.getElementById('menu').classList.add('hidden');
+  document.getElementById('title').classList.add('hidden');
+  document.getElementById('menu-btn').classList.remove('hidden');
   playSound(400, 0.1);
 }
 
 // Show menu
+function showTitle() {
+  state.phase = 'menu';
+  document.getElementById('hud').style.visibility = 'hidden';
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('menu-btn').classList.add('hidden');
+  document.getElementById('title').classList.remove('hidden');
+  const next = Math.min(state.unlockedLevel, LEVELS.length);
+  const stars = Object.values(state.levelStars).reduce((a, b) => a + b, 0);
+  document.getElementById('play-sub').textContent = 'Level ' + next;
+  document.getElementById('progress').textContent = 'Level ' + next + ' of ' + LEVELS.length + ' · ⭐ ' + stars + '/' + (LEVELS.length * 3);
+  document.getElementById('snd-btn').textContent = state.sound ? 'SOUND: ON' : 'SOUND: OFF';
+  document.getElementById('snd-btn').classList.toggle('off', !state.sound);
+  playSound(500, 0.08);
+}
+
 function showMenu() {
   state.phase = 'menu';
+  document.getElementById('hud').style.visibility = 'hidden';
+  document.getElementById('title').classList.add('hidden');
+  document.getElementById('menu-btn').classList.add('hidden');
   document.getElementById('menu').classList.remove('hidden');
   const grid = document.getElementById('level-grid');
   grid.innerHTML = '';
@@ -486,7 +607,7 @@ function checkWin() {
     
     playSound(600, 0.2);
     playSound(700, 0.2);
-    setTimeout(() => showMenu(), 2000);
+    setTimeout(() => { if (state.phase === 'win') showTitle(); }, 2000);
   }
 }
 
@@ -494,7 +615,7 @@ function checkLose() {
   if (state.tidePercent >= 100) {
     state.phase = 'lose';
     playSound(200, 0.3);
-    setTimeout(() => showMenu(), 2000);
+    setTimeout(() => { if (state.phase === 'lose') showTitle(); }, 2000);
   }
 }
 
@@ -767,7 +888,16 @@ function draw() {
 // Init
 resize();
 window.addEventListener('resize', resize);
-showMenu();
+document.getElementById('play-btn').onclick = () => startLevel(Math.min(state.unlockedLevel, LEVELS.length) - 1);
+document.getElementById('levels-btn').onclick = () => showMenu();
+document.getElementById('back-btn').onclick = () => showTitle();
+document.getElementById('menu-btn').onclick = () => showTitle();
+document.getElementById('snd-btn').onclick = () => {
+  state.sound = !state.sound;
+  localStorage.setItem('tide-out-sound', state.sound ? '1' : '0');
+  showTitle();
+};
+showTitle();
 requestAnimationFrame(update);
 }
 
