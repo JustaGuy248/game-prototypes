@@ -700,6 +700,15 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;-webkit-appearance:non
 .acc.spr{background-image:radial-gradient(circle,#ff7eb6 0 2px,transparent 3px),radial-gradient(circle,#7ee0ff 0 2px,transparent 3px),radial-gradient(circle,#ffe066 0 2px,transparent 3px);background-size:22px 26px,30px 22px,26px 30px;background-position:3px 5px,12px 14px,18px 2px;opacity:.85}
 .acc.heart{box-shadow:0 0 0 3px #ff8fc8 inset,0 0 12px #ff8fc8}
 .acc.rune{box-shadow:0 0 0 2px #59d8ff inset,0 0 14px rgba(89,216,255,.7);background:repeating-linear-gradient(90deg,transparent 0 14px,rgba(89,216,255,.25) 14px 16px)}
+
+/* v8.4 vibration toggle + hidden iOS switch host */
+.vibrow{display:flex;align-items:center;justify-content:space-between;gap:14px;width:220px;text-transform:none;letter-spacing:.01em;padding:0 14px 0 16px}
+.vibsw{width:52px;height:32px;border-radius:999px;background:rgba(255,255,255,.16);position:relative;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.vibsw i{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .16s ease}
+#trVib[aria-checked="true"] .vibsw{background:#34c759}
+#trVib[aria-checked="true"] .vibsw i{transform:translateX(20px)}
+#hapHost{position:fixed;left:-80px;top:0;width:24px;height:24px;opacity:0;pointer-events:none;overflow:hidden}
+#hapHost label{display:block;width:24px;height:24px}
 /* v8.3: chosen cover fills the binder, no floating tile */
 .covp{display:none!important}
 #hsBinder.skinned>img.prop{visibility:hidden}
@@ -870,7 +879,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;-webkit-appearance:non
     <button class="btn sec" id="trEdit">Edit look &amp; name</button>
     <button class="btn sec" id="trTour">Replay desk tour</button>
     <button class="btn sec" id="trDesk">Edit desk layout</button>
+    <button type="button" class="btn sec vibrow" id="trVib" role="switch" aria-checked="true" aria-label="Vibration"><span>Vibration</span><span class="vibsw" aria-hidden="true"><i></i></span></button>
   </section>
+  <div id="hapHost" aria-hidden="true"></div>
   <nav id="tabs"><button data-t="desk" class="on">Desk</button><button data-t="binder">Binder</button><button data-t="trainer">Settings</button></nav>
 </div>
 <div id="open">
@@ -995,7 +1006,7 @@ function pp(p){return p&&p.price||PRICE}
 var PBYID={};PACKS.forEach(function(p){PBYID[p.id]=p});
 /* ---------- save ---------- */
 var save,editing=false;
-function fresh(){return{v:1,rv:8,ln:null,pendMig:null,cur:null,sets:{},inv:[],fav:[null,null,null],dly:{day:'',op:0,nw:0,bd:0,paid:{}},coach:false,lay:{g:{},b:{}},sty:{g:{},b:{}},styU:{},vars:{},bcov:{},bown:{},blast:null,gender:null,skin:1,hair:0,hairC:0,outfit:0,name:'',coins:START,lastDaily:'',own:{},packs:0,firstDone:false,created:Date.now(),mig:null,shards:0,craft:null,craftU:false,nw:{},dfp:''}}
+function fresh(){return{v:1,rv:8,ln:null,pendMig:null,cur:null,sets:{},inv:[],fav:[null,null,null],dly:{day:'',op:0,nw:0,bd:0,paid:{}},coach:false,lay:{g:{},b:{}},sty:{g:{},b:{}},styU:{},vars:{},bcov:{},bown:{},blast:null,gender:null,skin:1,hair:0,hairC:0,outfit:0,name:'',coins:START,lastDaily:'',own:{},packs:0,firstDone:false,created:Date.now(),mig:null,shards:0,craft:null,craftU:false,nw:{},dfp:'',vib:true}}
 function sanitizeOwn(o){var out={},k,n;if(!o||typeof o!=='object'||Array.isArray(o))return out;for(k in o){if(!Object.prototype.hasOwnProperty.call(o,k))continue;n=+o[k];if(BYID[k]&&isFinite(n)&&n>0)out[k]=Math.floor(n)}return out}
 function sanitizeSave(p){var d=fresh();if(!p||typeof p!=='object')return d;
  d.ln=p.ln==='g'||p.gender==='girl'?'g':p.ln==='b'||p.gender==='boy'?'b':null;
@@ -1011,6 +1022,7 @@ function sanitizeSave(p){var d=fresh();if(!p||typeof p!=='object')return d;
  d.fav=[0,1,2].map(function(i){var f=Array.isArray(p.fav)?p.fav[i]:null;return f&&BYID[f]&&BYID[f].ln===d.ln&&d.own[f]>0?f:null});
  var y=p.dly&&typeof p.dly==='object'?p.dly:{};d.dly={day:typeof y.day==='string'?y.day:'',op:Math.max(0,y.op|0),nw:Math.max(0,y.nw|0),bd:Math.max(0,y.bd|0),paid:{}};if(y.paid&&typeof y.paid==='object')['op','nw','bd'].forEach(function(k){if(y.paid[k])d.dly.paid[k]=1});
  d.shards=isFinite(p.shards)?Math.max(0,p.shards|0):0;d.craft=BYID[p.craft]&&BYID[p.craft].ln===d.ln&&!(d.own[p.craft]>0)?p.craft:null;d.craftU=!!p.craftU&&!!d.craft;d.nw={};var NW=_o(p.nw);Object.keys(NW).forEach(function(k){if(d.own[k]>0)d.nw[k]=1});d.dfp=typeof p.dfp==='string'?p.dfp:'';
+ d.vib=p.vib!==false;
  d.coach=!!p.coach;return d}
 function cleanClaimed(c){var o={};if(c&&typeof c==='object'&&!Array.isArray(c))Object.keys(c).forEach(function(k){if(/^(el_[a-z]+|m\d+)$/.test(k)&&c[k])o[k]=1});return o}
 function sanitizeSets(x){var o={};if(!x||typeof x!=='object'||Array.isArray(x))return o;Object.keys(x).forEach(function(k){var v=x[k];if(!SETBY[k]||!v||typeof v!=='object')return;var n=function(q){return isFinite(q)?Math.max(0,q|0):0};o[k]={packs:n(v.packs),pE:n(v.pE),pM:n(v.pM),claimed:cleanClaimed(v.claimed)}});return o}
@@ -1512,6 +1524,7 @@ function endCoach(){coachI=-1;$('#coach').classList.remove('on');save.coach=true
 $('#coachSkip').addEventListener('click',function(){DESKLOG.push('coach-skip');endCoach()});
 $('#coachNext').addEventListener('click',function(){if(coachI>=COACH.length-1){DESKLOG.push('coach-done');endCoach();return}coachI++;drawCoach()});
 $('#trTour').addEventListener('click',function(){save.coach=false;persist();show('desk');startCoach()});
+$('#trVib').addEventListener('click',function(){if(!save)return;save.vib=save.vib===false;persist();FW_HAPTICS.syncUI()});
 /* card footers: if rarity + power can't fit at >=10px, drop the power badge on that card (power stays on inspect) */
 var ftQ=0;function fitFt(){ftQ=0;document.querySelectorAll('.face .ft').forEach(function(f){if(f.clientWidth>0&&f.scrollWidth>f.clientWidth+1){var c=f.closest('.card');if(c)c.classList.add('nopw')}})}
 function qFit(){if(!ftQ){ftQ=1;requestAnimationFrame(function(){requestAnimationFrame(fitFt)})}}
@@ -1570,13 +1583,61 @@ function layoutCards(anim){var o=opening;if(!o||!o.els)return Promise.resolve();
   if(anim){var cx=g.st.width/2-g.cw/2-g.pos[i].x,cy=g.st.height/2-g.ch/2-g.pos[i].y;var rot=(i-2)*14;ps.push(w.animate([{transform:'translate('+cx+'px,'+(cy+40)+'px) rotate('+rot+'deg) scale(.6)',opacity:0},{transform:'translate(0,0) rotate(0) scale(1)',opacity:1}],{duration:d(o.summary?220:450),delay:d(o.summary?0:i*70),easing:o.summary?'ease-out':'cubic-bezier(.34,1.56,.64,1)',fill:'backwards'}).finished)}});
  return Promise.all(ps)}
 var TEASE=[0,150,400,700,1000,1600],HITSTOP=[0,0,60,100,160,180],PARTS=[0,12,30,60,100,180],SHAKE=[0,0,2,4,6,10],VIB=[0,10,20,40,80,[80,40,80]],HAP=['light','light','medium','heavy','success','success'],PCAP=260,LASTFLASH=-1e9;
+
+/* v8.4 haptics. Rarity-scaled reveal buzz.
+   Tiers (stepOf): 0 common, 1 uncommon -> none; 2 rare -> short; 3-4 epic / ultra -> stronger; 5 mythic/godly -> long pattern.
+   Backends, swappable for an Expo port:
+     android: navigator.vibrate(pattern) at the rarity burst.
+     ios: hidden <input type="checkbox" switch> clicked via its <label>, only inside a user gesture (the tap that flips the card).
+     expo (later): rare -> Haptics.impactAsync(Light); epic -> Haptics.impactAsync(Medium); mythic -> Haptics.notificationAsync(Success) plus impact repeats.
+*/
+var FW_HAPTICS=(function(){
+  var LOG=[];
+  var PAT={rare:25,epic:60,mythic:[80,45,90,45,140]};
+  var IOS_TICKS={rare:1,epic:1,mythic:3};
+  function tierOf(st){st=st|0;if(st<=1)return 'none';if(st===2)return 'rare';if(st>=5)return 'mythic';return 'epic'}
+  function enabled(){return !save||save.vib!==false}
+  function gesture(){try{return !!(navigator.userActivation&&navigator.userActivation.isActive)}catch(e){return false}}
+  function canVibrate(){return typeof navigator!=='undefined'&&typeof navigator.vibrate==='function'}
+  function ensureSwitches(){
+    var host=document.getElementById('hapHost');if(!host){host=document.createElement('div');host.id='hapHost';host.setAttribute('aria-hidden','true');document.body.appendChild(host)}
+    if(host.querySelectorAll('label').length>=3)return host;
+    host.innerHTML='';
+    for(var k=0;k<3;k++){var id='hapSw'+k;var lab=document.createElement('label');lab.setAttribute('for',id);var inp=document.createElement('input');inp.type='checkbox';inp.id=id;inp.setAttribute('switch','');inp.tabIndex=-1;lab.appendChild(inp);host.appendChild(lab)}
+    return host
+  }
+  function iosTick(n){
+    var host=ensureSwitches(),labs=host.querySelectorAll('label'),fired=0;
+    for(var k=0;k<n&&k<labs.length;k++){try{labs[k].click();fired++}catch(e){}}
+    return fired
+  }
+  function record(row){LOG.push(row);if(LOG.length>40)LOG.shift();return row}
+  /* when: 'gesture' = start of the flip tap (iOS switch trick); 'burst' = rarity burst / banner moment (navigator.vibrate) */
+  function play(st,when){
+    var tier=tierOf(st),on=enabled(),g=gesture(),engine='none',pattern=null,ticks=0;
+    if(tier==='none'||!on){return record({tier:tier,when:when,on:on,engine:on?'none':'off',pattern:null,gesture:g,ticks:0,t:Math.round(performance.now())})}
+    if(when==='burst'){
+      if(canVibrate()){pattern=PAT[tier];try{navigator.vibrate(pattern);engine='vibrate'}catch(e){engine='vibrate-error'}}
+      else engine='deferred-ios';
+    }else if(when==='gesture'){
+      if(canVibrate()){engine='skip-android'}
+      else if(g){ticks=iosTick(IOS_TICKS[tier]||1);engine=ticks?'ios-switch':'ios-switch-fail'}
+      else engine='ios-no-gesture';
+    }
+    return record({tier:tier,when:when,on:on,engine:engine,pattern:pattern,gesture:g,ticks:ticks,t:Math.round(performance.now())})
+  }
+  function syncUI(){var b=document.getElementById('trVib');if(!b)return;var on=enabled();b.setAttribute('aria-checked',on?'true':'false')}
+  return {tierOf:tierOf,enabled:enabled,play:play,log:LOG,syncUI:syncUI,patterns:PAT,iosTicks:IOS_TICKS,canVibrate:canVibrate}
+})();
+window.FW_HAPTICS=FW_HAPTICS;
+FW_HAPTICS.syncUI();
 function stepOf(c){return c.ln==='b'&&c.r===topR('b')?5:c.r}
 var SEEN={};try{SEEN=JSON.parse(localStorage.getItem('fablesworn-seen')||'{}')||{}}catch(e){}function seenSave(){try{localStorage.setItem('fablesworn-seen',JSON.stringify(SEEN))}catch(e){}}
 var AC=null,SOUNDS=[];function sting(st){SOUNDS.push(st);try{if(!AC){var C=window.AudioContext||window.webkitAudioContext;if(!C)return;AC=new C()}var t=AC.currentTime,base=330*Math.pow(2,st/6);for(var k=0;k<=Math.min(3,Math.floor(st/1.5));k++){var o=AC.createOscillator(),g=AC.createGain();o.type=k?'triangle':'sine';o.frequency.value=base*[1,1.5,2,3][k];g.gain.setValueAtTime(0,t+k*.06);g.gain.linearRampToValueAtTime(.06,t+k*.06+.02);g.gain.exponentialRampToValueAtTime(.0001,t+k*.06+.35+st*.05);o.connect(g);g.connect(AC.destination);o.start(t+k*.06);o.stop(t+k*.06+.5+st*.05)}}catch(e){}}
 function flash(){var n=performance.now();if(n-LASTFLASH<340||RM)return false;LASTFLASH=n;var f=$('#wflash');f.animate([{opacity:0},{opacity:.85,offset:.25},{opacity:0}],{duration:160});(window.__flashes=window.__flashes||[]).push(n);return true}
 function partsLive(){return PTS.length}
 var REVEALLOG=[];
-async function reveal(i,fast){if(opening&&!opening.summary&&i!==opening.top&&!(opening.busy&&opening.teasing===i))return;var o=opening;if(o&&o.busy&&o.teasing===i&&o.skipT){o.skipT();return}if(!o||o.stage!=='reveal'||o.busy)return;var x=o.cards[i],w=o.els[i];if(w.classList.contains('done'))return;o.busy=true;var r=x.c.r;var log={i:i,r:r,t0:performance.now()};
+async function reveal(i,fast){if(opening&&!opening.summary&&i!==opening.top&&!(opening.busy&&opening.teasing===i))return;var o=opening;if(o&&o.busy&&o.teasing===i&&o.skipT){o.skipT();return}if(!o||o.stage!=='reveal'||o.busy)return;var x=o.cards[i],w=o.els[i];if(w.classList.contains('done'))return;o.busy=true;try{FW_HAPTICS.play(stepOf(x.c),'gesture')}catch(e){}var r=x.c.r;var log={i:i,r:r,t0:performance.now()};
  // rarity tell: back glows tier color, build time scales with rarity
  var st=stepOf(x.c);log.step=st;var seen=!!SEEN[x.c.ln+st];log.seenBefore=seen;if(st>=1)w.classList.add('g'+Math.min(4,r),'t'+st);
  var bt=fast?Math.min(TEASE[st],st>=5?500:0):TEASE[st];if(st===5)$('#open').classList.add('dimroom');
@@ -1590,7 +1651,7 @@ async function reveal(i,fast){if(opening&&!opening.summary&&i!==opening.top&&!(o
  var fl=inner.animate([{transform:'rotateY(90deg)'},{transform:'rotateY(180deg)'}],{duration:d(fd*.6),easing:'cubic-bezier(.2,.8,.25,1.15)',fill:'forwards'});await fl.finished;
  inner.style.transform='rotateY(180deg)';try{f1.cancel();fl.cancel()}catch(e){}log.flipMs=performance.now()-ft0;
  var hs=performance.now();await wait(HITSTOP[r]);log.hitstopMs=performance.now()-hs;
- window.__haptic(HAP[r]);try{if(VIB[st]&&navigator.vibrate)navigator.vibrate(VIB[st])}catch(e){}sting(st);var rc=w.getBoundingClientRect();var cx=rc.left+rc.width/2,cy=rc.top+rc.height/2;
+ window.__haptic(HAP[r]);try{FW_HAPTICS.play(st,'burst')}catch(e){}sting(st);var rc=w.getBoundingClientRect();var cx=rc.left+rc.width/2,cy=rc.top+rc.height/2;
  if(!RM)w.animate([{transform:'scale(1)'},{transform:'scale(1.14)',offset:.4},{transform:'scale(1)'}],{duration:d(220),easing:'ease-out'});
  var np=RM?0:Math.max(0,Math.min(PARTS[st],PCAP-partsLive()));log.parts=np;log.partsPlanned=PARTS[st];if(np)burst(cx,cy,np,[RC[r],'#fff',shade(RC[r],.4)],st>=3?150:90);if(RM&&st>=1)w.animate([{filter:'brightness(1.6)'},{filter:'none'}],{duration:400});log.shake=RM?0:SHAKE[st];shake(SHAKE[st]);if(st===5)log.flash=flash();
  w.classList.remove('g1','g2','g3','g4','t1','t2','t3','t4','t5');w.classList.add('done');if(st===5)w.classList.add('brdin');
@@ -1665,7 +1726,7 @@ feedSched(FEED.min+Math.random()*(FEED.max-FEED.min));
 function sim(n,seed,usePity,opt){var fm=0,mb=9,rng=mulberry(seed||1),ln=(opt&&opt.ln)||(save&&save.ln)||'b',hi=topR(ln),nT=hi+1,st={packs:usePity?0:1,pE:0,pM:0},slots=[[],[]],gapE=0,maxE=0,gapM=0,maxM=0,featured=0,tot=0,pack=setPacks((opt&&opt.set)||setsOf(ln)[0].id)[opt&&opt.pack||0],own={},lines={b:0,g:0},k,z;for(z=0;z<nT;z++){slots[0][z]=0;slots[1][z]=0}
  for(k=0;k<n;k++){var t=rollTiers(st,rng,usePity,ln);t.forEach(function(v,i){slots[i<4?0:1][v]++;var c=pickCreature(v,pack,own,rng,ln);tot++;lines[c.ln]++;if(pack.feat.indexOf(c.el)>=0)featured++});var b=Math.max.apply(null,t);if(b<1)fm++;mb=Math.min(mb,b);gapE=b>=3?0:gapE+1;gapM=b>=hi?0:gapM+1;maxE=Math.max(maxE,gapE);maxM=Math.max(maxM,gapM)}
  return{floorMiss:fm,minBest:mb,n:n,lines:lines,ln:ln,base:slots[0],glim:slots[1],maxNoEpic:maxE,maxNoMythic:maxM,featuredShare:featured/tot,BASE:baseOf(ln),GLIM:glimOf(ln)}}
-window.__gp={covers:function(){return (COV[save.ln]||[]).slice()},applyCover:applyCover,setCover:function(bid,i){if(!save||!save.ln)return;if(bid)save.blast=bid;save.bcov[save.ln+':'+bid]=i;save.bown[save.ln+':'+i]=1;persist();applyCover()},v82:function(){var t=save&&save.ln?craftTarget():null;return{charge:CHARGELOG,feed:FEEDLOG,near:NEARLOG,odds:ODDSLOG,setdone:SETDONE,shards:save&&save.shards,craft:save&&save.craft,target:t&&t.id,cost:t?craftCost(t):0,nw:save&&save.nw,dfp:save&&save.dfp,today:today(),feedCfg:FEED,uniq:uniq(),setN:setN(),pity:save&&save.ln?{pE:ss().pE,pM:ss().pM,E:PITY_E,M:PITY_M}:null,open:opening&&{u0:opening.u0,u1:opening.u1,tele:opening.tele,best:opening.best,fake:opening.fake,shg:opening.shg,stage:opening.stage,near:opening.cards.map(function(x){return x.near}),sh:opening.cards.map(function(x){return x.shards}),coins:opening.cards.map(function(x){return x.coins})}}},feedFire:feedFire,snap:function(){var sv=save?JSON.parse(JSON.stringify(save)):{own:{},coins:0,name:'',gender:null,ln:null,pendMig:null,rv:8};sv.pendMig=!!(save&&save.pendMig);return{screen:screen,open:opening?{stage:opening.stage,revealed:opening.revealed,busy:opening.busy,tiers:opening.cards.map(function(x){return x.c.r}),dupes:opening.cards.map(function(x){return x.dupe})}:null,save:sv,shown:coinsShown(),modal:$('#modal').classList.contains('on'),spot:$('#spot').classList.contains('on'),uniq:uniq()}},
+window.__gp={haptics84:function(){return {enabled:FW_HAPTICS.enabled(),log:FW_HAPTICS.log.slice(),patterns:FW_HAPTICS.patterns,canVibrate:FW_HAPTICS.canVibrate()}},covers:function(){return (COV[save.ln]||[]).slice()},applyCover:applyCover,setCover:function(bid,i){if(!save||!save.ln)return;if(bid)save.blast=bid;save.bcov[save.ln+':'+bid]=i;save.bown[save.ln+':'+i]=1;persist();applyCover()},v82:function(){var t=save&&save.ln?craftTarget():null;return{charge:CHARGELOG,feed:FEEDLOG,near:NEARLOG,odds:ODDSLOG,setdone:SETDONE,shards:save&&save.shards,craft:save&&save.craft,target:t&&t.id,cost:t?craftCost(t):0,nw:save&&save.nw,dfp:save&&save.dfp,today:today(),feedCfg:FEED,uniq:uniq(),setN:setN(),pity:save&&save.ln?{pE:ss().pE,pM:ss().pM,E:PITY_E,M:PITY_M}:null,open:opening&&{u0:opening.u0,u1:opening.u1,tele:opening.tele,best:opening.best,fake:opening.fake,shg:opening.shg,stage:opening.stage,near:opening.cards.map(function(x){return x.near}),sh:opening.cards.map(function(x){return x.shards}),coins:opening.cards.map(function(x){return x.coins})}}},feedFire:feedFire,snap:function(){var sv=save?JSON.parse(JSON.stringify(save)):{own:{},coins:0,name:'',gender:null,ln:null,pendMig:null,rv:8};sv.pendMig=!!(save&&save.pendMig);return{screen:screen,open:opening?{stage:opening.stage,revealed:opening.revealed,busy:opening.busy,tiers:opening.cards.map(function(x){return x.c.r}),dupes:opening.cards.map(function(x){return x.dupe})}:null,save:sv,shown:coinsShown(),modal:$('#modal').classList.contains('on'),spot:$('#spot').classList.contains('on'),uniq:uniq()}},
  sim:sim,cardEl:cardEl,CRfull:function(id){return BYID[id]},roster:function(){return CR.map(function(c){return{id:c.id,name:c.name,ln:c.ln,el:c.el,r:c.r,set:c.set,art:!!(window.ART&&ART[c.id])}})},migrateTest:function(o){var c=JSON.parse(JSON.stringify(o));return migrate(c)},lat:LAT,haptics:HAPT,shakes:SHAKES,reveals:REVEALLOG,openlog:OPENLOG,CR:CR.length,speed:SPEED,mon:function(){return{coinReq:MON.__coinReq||[]}},cheat:function(own,coins){if(!save)return;if(own)Object.keys(own).forEach(function(k){save.own[k]=own[k]});if(coins!=null)save.coins=coins;persist()},setClock:function(ms){CLOCK_OFF=ms-Date.now();if(screen==='desk')renderDesk()},desk:function(){return{inv:save.inv.slice(),fav:save.fav.slice(),dly:JSON.parse(JSON.stringify(dly())),coach:save.coach,lastDaily:save.lastDaily,today:today(),coachStep:coachI,log:DESKLOG.slice()}},hotspots:function(){var o={};['#hsBinder','#hsRack','#rackShop','#hsStash','#hsNotes','#hsCal','#hsTrophy','#hsStand0','#hsStand1','#hsStand2','#coinPill','.rkf.front','.note','.spk2'].forEach(function(q){var e=document.querySelector(q);if(e){var r=e.getBoundingClientRect();o[q]={x:r.left,y:r.top,w:r.width,h:r.height}}});return o},pages:function(){return binderPages().map(function(p){return{e:p.e,ids:p.items.map(function(x){return x.c?x.c.id:x.k})}})},cur:function(){return curPage&&{i:curPage.i,n:curPage.n,e:curPage.e}},shares:SHARELOG,sets:function(){return SETS},shareImage:function(){return shareImage().then(function(b){return new Promise(function(r){var f=new FileReader();f.onload=function(){r(f.result)};f.readAsDataURL(b)})})},cardHTML:function(id,cw){var c=BYID[id];if(!c)return'';var e=cardEl(c,cw||220);return e.outerHTML}};
 /* boot */
 if(save&&save.ln&&save.name&&!save.pendMig)show('desk');else show('onbA');
